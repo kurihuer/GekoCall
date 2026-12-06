@@ -1,0 +1,52 @@
+name: Build GekoCall APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generar carpetas android/ios
+        run: |
+          flutter create --org com.gekocall --project-name gekocall --platforms=android,ios /tmp/nexo_scaffold
+          cp -rn /tmp/nexo_scaffold/android /tmp/nexo_scaffold/ios .
+
+      - name: Dependencias
+        run: flutter pub get
+
+      - name: Analizar código
+        run: flutter analyze || true
+
+      - name: Compilar APK release
+        run: flutter build apk --release
+
+      - name: Renombrar APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk gekocall-v1.0.apk
+
+      - name: Publicar APK en Release (descarga directa)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-latest
+          name: 'GekoCall v1.0 — APK listo para instalar'
+          prerelease: true
+          body: |
+            APK generado automáticamente por GitHub Actions.
+
+            **Instalación en Android:**
+            1. Descarga `gekocall-v1.0.apk`
+            2. Ábrelo en el teléfono y permite "instalar de orígenes desconocidos"
+            3. Abre GekoCall y prueba: Recientes, Contactos, Buscar, Incógnito (multi-cuenta) y Ajustes (tema oscuro)
+          files: gekocall-v1.0.apk
