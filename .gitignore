@@ -11,9 +11,7 @@ build/
 .vscode/
 *.iml
 
-# Plataformas generadas (se crean con: flutter create .)
-android/
-ios/
+# Otras plataformas generadas
 linux/
 macos/
 windows/

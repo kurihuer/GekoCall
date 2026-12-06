@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
 import '../models.dart';
+import '../services/device_services.dart';
 import '../theme.dart';
 import 'common.dart';
 
@@ -682,6 +683,173 @@ Future<void> showPeekSheet(BuildContext context, ChatThread t) {
   );
 }
 
+/// Ficha de un contacto REAL del teléfono: llamadas, SMS, WhatsApp y
+/// búsqueda en redes — todo con acciones reales del dispositivo.
+Future<void> showDeviceContactSheet(BuildContext context, DeviceContact c) {
+  final nets = ['google', 'facebook', 'x', 'instagram', 'telegram', 'tiktok', 'linkedin'];
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _sheet(
+      context,
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration:
+                BoxDecoration(color: Color(c.colorValue), shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: Text(c.initials,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.name,
+                  style: const TextStyle(
+                      fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text('${c.phones.length} teléfono${c.phones.length == 1 ? '' : 's'}'
+                  '${c.emails.isNotEmpty ? ' · ${c.emails.length} email${c.emails.length == 1 ? '' : 's'}' : ''}',
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF6C7C95))),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        Row(children: [
+          actionButton(context,
+              label: 'Llamar',
+              icon: Icons.phone_rounded,
+              bg: const Color(0xFF1FA971),
+              fg: Colors.white,
+              onTap: () async {
+            Navigator.pop(context);
+            final ok = await DeviceServices.callNumber(c.firstPhone);
+            if (!ok && context.mounted) {
+              gekoSnack(context, 'No se pudo abrir el teléfono');
+            }
+          }),
+          actionButton(context,
+              label: 'SMS',
+              icon: Icons.sms_rounded,
+              bg: const Color(0xFF2F6BFF),
+              fg: Colors.white,
+              onTap: () async {
+            Navigator.pop(context);
+            await DeviceServices.sendSms(c.firstPhone);
+          }),
+          actionButton(context,
+              label: 'WhatsApp',
+              icon: Icons.chat_bubble_rounded,
+              bg: const Color(0xFF25D366),
+              fg: Colors.white,
+              onTap: () async {
+            Navigator.pop(context);
+            final ok = await DeviceServices.openWhatsApp(c.firstPhone);
+            if (!ok && context.mounted) {
+              gekoSnack(context, 'WhatsApp no está instalado');
+            }
+          }),
+        ]),
+        const SizedBox(height: 8),
+        for (final ph in c.phones.take(4))
+          GestureDetector(
+            onTap: () async {
+              Navigator.pop(context);
+              await DeviceServices.callNumber(ph);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Color(0xFFE4EAF3)))),
+              child: Row(children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFE6F7F0),
+                      borderRadius: BorderRadius.circular(11)),
+                  child:
+                      const Icon(Icons.phone_rounded, size: 15, color: Color(0xFF1FA971)),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(ph,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700)),
+                ),
+                const Icon(Icons.phone_forwarded_rounded,
+                    size: 15, color: Color(0xFF6C7C95)),
+              ]),
+            ),
+          ),
+        for (final em in c.emails.take(2))
+          GestureDetector(
+            onTap: () => DeviceServices.sendEmail(em),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Color(0xFFE4EAF3)))),
+              child: Row(children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFEAF1FF),
+                      borderRadius: BorderRadius.circular(11)),
+                  child: const Icon(Icons.mail_outline_rounded,
+                      size: 15, color: Color(0xFF2F6BFF)),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(em,
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700)),
+                ),
+              ]),
+            ),
+          ),
+        const SizedBox(height: 14),
+        const Text('BUSCAR A ESTA PERSONA EN REDES',
+            style: TextStyle(
+                fontSize: 9.8,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .7,
+                color: Color(0xFF6C7C95))),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final net in nets)
+            GestureDetector(
+              onTap: () => DeviceServices.searchNetwork(net, c.name),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFF6F8FC),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: const Color(0xFFE4EAF3))),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  netIcon(net, 22),
+                  const SizedBox(width: 7),
+                  Text(netLabels[net] ?? net,
+                      style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0E1B33))),
+                ]),
+              ),
+            ),
+        ]),
+      ]),
+    ),
+  );
+}
+
 /// Pantalla de llamada a pantalla completa con redes sociales integradas.
 void showCallOverlay(BuildContext context, Contact c, {required bool incoming}) {
   Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
@@ -920,7 +1088,7 @@ class _DialerScreenState extends State<DialerScreen> {
     return null;
   }
 
-  void _call() {
+  Future<void> _call() async {
     final digits = dial.replaceAll(RegExp(r'\D'), '');
     if (digits.isEmpty) {
       gekoSnack(context, 'Escribe un número primero');
@@ -931,7 +1099,10 @@ class _DialerScreenState extends State<DialerScreen> {
     if (c != null) {
       showCallOverlay(context, c, incoming: false);
     } else {
-      gekoSnack(context, 'Llamando… GekoCall identifica el número en tiempo real');
+      final ok = await DeviceServices.callNumber(dial);
+      if (!ok && context.mounted) {
+        gekoSnack(context, 'No se pudo abrir el teléfono');
+      }
     }
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
 import '../models.dart';
+import '../services/device_services.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/sheets.dart';
@@ -17,11 +18,15 @@ class _BuscarScreenState extends State<BuscarScreen> {
   final controller = TextEditingController();
   String query = '';
   String net = 'all';
+  List<DeviceContact> dir = [];
 
   @override
   void initState() {
     super.initState();
     controller.addListener(() => setState(() => query = controller.text));
+    DeviceServices.loadContacts().then((l) {
+      if (mounted) setState(() => dir = l);
+    });
   }
 
   @override
@@ -269,9 +274,34 @@ class _BuscarScreenState extends State<BuscarScreen> {
   Widget _results(BuildContext context) {
     final p = Palette.of(context);
     final res = results;
+    final q = query.toLowerCase().trim();
+    final digits = q.replaceAll(RegExp(r'\D'), '');
+    final dirMatches = dir
+        .where((c) =>
+            c.name.toLowerCase().contains(q) ||
+            (digits.length > 1 &&
+                c.phones.any((ph) => ph
+                    .replaceAll(RegExp(r'\D'), '')
+                    .contains(digits))))
+        .toList();
     return ListView(padding: const EdgeInsets.fromLTRB(15, 16, 15, 30), children: [
+      sectionTitle('EN TU DIRECTORIO · ${dirMatches.length} coincidencia${dirMatches.length == 1 ? '' : 's'}'),
+      if (dirMatches.isEmpty)
+        card(
+          context,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+            child: Center(
+                child: Text('Sin coincidencias en tus contactos del teléfono',
+                    style: TextStyle(fontSize: 11.8, color: p.muted))),
+          ),
+        )
+      else
+        for (final dc in dirMatches.take(8)) _dirRow(context, dc),
+      sectionTitle('BUSCAR EN REDES CON UN TOQUE'),
+      _webSearchCard(context),
       sectionTitle(
-          'RESULTADOS · ${res.length} coincidencia${res.length == 1 ? '' : 's'}'
+          'FICHAS GekoCall · ${res.length} coincidencia${res.length == 1 ? '' : 's'}'
           '${net != 'all' ? ' · filtro: ${netLabels[net] ?? 'Teléfono'}' : ''}'),
       if (res.isEmpty)
         card(
@@ -279,13 +309,116 @@ class _BuscarScreenState extends State<BuscarScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 26),
             child: Center(
-                child: Text('Sin resultados para “$query”',
+                child: Text('Sin fichas demo para “$query”',
                     style: TextStyle(fontSize: 13, color: p.muted))),
           ),
         )
       else
         for (final c in res) _resultCard(context, c),
     ]);
+  }
+
+  Widget _dirRow(BuildContext context, DeviceContact c) {
+    final p = Palette.of(context);
+    return card(
+      context,
+      Row(children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(color: Color(c.colorValue), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: Text(c.initials,
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: GestureDetector(
+            onTap: () => showDeviceContactSheet(context, c),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink)),
+              const SizedBox(height: 2),
+              Text(c.phones.join(' · '),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: p.muted)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: () => showDeviceContactSheet(context, c),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+                color: p.blueSoft, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.person_search_rounded, size: 16, color: GekoColors.blue),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: () async {
+            final ok = await DeviceServices.callNumber(c.firstPhone);
+            if (!ok && context.mounted) {
+              gekoSnack(context, 'No se pudo abrir el teléfono');
+            }
+          },
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+                color: p.greenSoft, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.phone_rounded, size: 15, color: GekoColors.green),
+          ),
+        ),
+      ]),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    );
+  }
+
+  Widget _webSearchCard(BuildContext context) {
+    final p = Palette.of(context);
+    return card(
+      context,
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Abre la búsqueda real de “$query” en cada red:',
+            style: TextStyle(fontSize: 11.8, color: p.muted)),
+        const SizedBox(height: 11),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final net in const [
+            'google', 'facebook', 'x', 'instagram', 'telegram', 'tiktok', 'linkedin'
+          ])
+            GestureDetector(
+              onTap: () async {
+                final ok = await DeviceServices.searchNetwork(net, query);
+                if (!ok && context.mounted) {
+                  gekoSnack(context, 'No se pudo abrir la búsqueda');
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFF6F8FC),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: p.line)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  netIcon(net, 22),
+                  const SizedBox(width: 7),
+                  Text(netLabels[net] ?? net,
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: p.ink)),
+                ]),
+              ),
+            ),
+        ]),
+      ]),
+    );
   }
 
   Widget _resultCard(BuildContext context, Contact c) {

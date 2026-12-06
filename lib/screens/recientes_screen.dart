@@ -67,7 +67,7 @@ class _RecientesScreenState extends State<RecientesScreen> {
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
                     color: Colors.white)),
-            Text('ID de llamadas inteligente',
+            Text('Historial demo · ID de llamadas',
                 style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,

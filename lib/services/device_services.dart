@@ -1,0 +1,113 @@
+import 'package:flutter_contacts/flutter_contacts.dart' as fc;
+import 'package:url_launcher/url_launcher.dart';
+
+/// Contacto real del teléfono (mínimo, sin dependencias cruzadas).
+class DeviceContact {
+  final String id, name;
+  final List<String> phones, emails;
+  DeviceContact({
+    required this.id,
+    required this.name,
+    this.phones = const [],
+    this.emails = const [],
+  });
+
+  String get initials {
+    final parts = name.split(' ').where((w) => w.isNotEmpty).toList();
+    return parts.isEmpty
+        ? '?'
+        : parts.take(2).map((w) => w[0]).join().toUpperCase();
+  }
+
+  String get firstPhone => phones.isNotEmpty ? phones.first : '';
+
+  /// Color estable derivado del nombre.
+  int get colorValue {
+    final palette = [
+      0xFF5B7CFA, 0xFF1FA971, 0xFFE5484D, 0xFF7C5CFF, 0xFFF5A623,
+      0xFF0FA3B1, 0xFF2F6BFF, 0xFFDD2A7B,
+    ];
+    return palette[name.hashCode.abs() % palette.length];
+  }
+}
+
+/// Acceso a las funciones reales del teléfono:
+/// directorio de contactos, llamadas, SMS, WhatsApp y búsqueda en redes.
+class DeviceServices {
+  static List<DeviceContact>? _cache;
+
+  /// Carga los contactos reales del teléfono (con permiso).
+  static Future<List<DeviceContact>> loadContacts({bool force = false}) async {
+    if (_cache != null && !force) return _cache!;
+    try {
+      final granted = await fc.FlutterContacts.requestPermission(readonly: true);
+      if (!granted) {
+        _cache = [];
+        return _cache!;
+      }
+      final list = await fc.FlutterContacts.getContacts(
+          withProperties: true, withThumbnail: false, sorted: true);
+      _cache = list
+          .map((c) => DeviceContact(
+                id: c.id,
+                name: c.displayName.trim().isEmpty ? 'Sin nombre' : c.displayName.trim(),
+                phones: c.phones.map((p) => p.number).toList(),
+                emails: c.emails.map((e) => e.address).toList(),
+              ))
+          .where((c) => c.phones.isNotEmpty)
+          .toList();
+      return _cache!;
+    } catch (_) {
+      _cache = [];
+      return _cache!;
+    }
+  }
+
+  static Future<bool> _launch(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Llamada real: abre el marcador/aplicación de teléfono del sistema.
+  static Future<bool> callNumber(String number) =>
+      _launch(Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'\s'), '')));
+
+  /// SMS real.
+  static Future<bool> sendSms(String number) =>
+      _launch(Uri(scheme: 'sms', path: number.replaceAll(RegExp(r'\s'), '')));
+
+  /// WhatsApp real (wa.me).
+  static Future<bool> openWhatsApp(String number) {
+    final digits = number.replaceAll(RegExp(r'\D'), '');
+    final intl = digits.startsWith('00') ? digits.substring(2) : digits;
+    return _launch(Uri.parse('https://wa.me/$intl'));
+  }
+
+  /// Email real.
+  static Future<bool> sendEmail(String email) =>
+      _launch(Uri(scheme: 'mailto', path: email));
+
+  /// Búsqueda web real (Google).
+  static Future<bool> searchWeb(String query) => _launch(
+      Uri.parse('https://www.google.com/search?q=${Uri.encodeComponent(query)}'));
+
+  /// Búsqueda real en cada red social.
+  static Future<bool> searchNetwork(String net, String query) async {
+    final q = Uri.encodeComponent(query);
+    final urls = <String, String>{
+      'google': 'https://www.google.com/search?q=$q',
+      'facebook': 'https://www.facebook.com/search/top?q=$q',
+      'x': 'https://x.com/search?q=$q',
+      'instagram': 'https://www.instagram.com/explore/search/keyword/?q=$q',
+      'telegram': 'https://www.google.com/search?q=site:t.me+${Uri.encodeComponent(query)}',
+      'tiktok': 'https://www.tiktok.com/search?q=$q',
+      'linkedin': 'https://www.linkedin.com/search/results/all/?keywords=$q',
+      'whatsapp': 'https://www.google.com/search?q=site:wa.me+${Uri.encodeComponent(query)}',
+    };
+    final url = urls[net] ?? urls['google']!;
+    return _launch(Uri.parse(url));
+  }
+}

@@ -5,6 +5,7 @@ import '../theme.dart';
 
 /// Colores de marca de cada red social.
 const Map<String, Color> netColors = {
+  'google': Color(0xFF4285F4),
   'facebook': Color(0xFF1877F2),
   'x': Color(0xFF0F1419),
   'instagram': Color(0xFFDD2A7B),
@@ -16,6 +17,7 @@ const Map<String, Color> netColors = {
 };
 
 const Map<String, String> netLabels = {
+  'google': 'Google',
   'facebook': 'Facebook',
   'x': 'X',
   'instagram': 'Instagram',
