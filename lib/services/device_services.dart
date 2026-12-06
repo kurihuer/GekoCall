@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Contacto real del teléfono (mínimo, sin dependencias cruzadas).
@@ -34,7 +36,82 @@ class DeviceContact {
 /// Acceso a las funciones reales del teléfono:
 /// directorio de contactos, llamadas, SMS, WhatsApp y búsqueda en redes.
 class DeviceServices {
+  static const _channel = MethodChannel('gekocall/device');
   static List<DeviceContact>? _cache;
+
+  /* ---------- puente nativo: identificador de llamadas e incógnito ---------- */
+
+  /// Abre la pantalla de Android para activar a GekoCall como
+  /// "Identificador de llamadas y spam" (Call screening).
+  static Future<bool> openCallScreeningSettings() async {
+    try {
+      return await _channel.invokeMethod('openCallScreeningSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Abre el acceso a notificaciones (necesario para el modo incógnito real).
+  static Future<bool> openNotificationSettings() async {
+    try {
+      return await _channel.invokeMethod('openNotificationSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Notificaciones de mensajería capturadas sin abrir las apps.
+  static Future<List<Map<String, dynamic>>> capturedNotifications() async {
+    try {
+      final raw = await _channel.invokeMethod<List>('getCapturedNotifications');
+      return (raw ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Permiso de historial de llamadas (READ_CALL_LOG).
+  static Future<bool> requestCallLogPermission() async {
+    try {
+      return await _channel.invokeMethod('requestCallLogPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Historial REAL de llamadas del teléfono (leído de forma nativa).
+  static Future<List<Map<String, dynamic>>> loadCallHistory() async {
+    try {
+      final granted = await requestCallLogPermission();
+      if (!granted) return [];
+      final raw = await _channel.invokeMethod<List>('getCallHistory');
+      return (raw ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /* ---------- introducción única (una sola vez) ---------- */
+
+  static Future<bool> shouldShowIntro() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return !(prefs.getBool('intro_seen') ?? false);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> markIntroSeen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('intro_seen', true);
+    } catch (_) {}
+  }
 
   /// Carga los contactos reales del teléfono (con permiso).
   static Future<List<DeviceContact>> loadContacts({bool force = false}) async {

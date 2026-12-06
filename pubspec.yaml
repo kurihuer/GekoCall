@@ -12,11 +12,21 @@ dependencies:
   google_fonts: ^6.2.1
   flutter_contacts: ^1.1.9
   url_launcher: ^6.3.1
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.2
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/gekocall_icon.png"
+  adaptive_icon_background: "#1FA971"
+  adaptive_icon_foreground: "assets/icon/gekocall_icon.png"
+  remove_alpha_ios: true
 
 flutter:
   uses-material-design: true

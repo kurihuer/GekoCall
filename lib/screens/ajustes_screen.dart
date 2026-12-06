@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
+import '../services/device_services.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -134,20 +135,35 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 title: 'Fusionar 4 duplicados',
                 sub: 'Únelos sin perder ningún dato',
                 trailing: _pillBtn(context, 'Fusionar', () =>
-                    gekoSnack(context, '4 duplicados fusionados · 0 datos perdidos'))),
+                     null)),
             _row(context, icon: Icons.schedule_rounded, bg: const Color(0xFFEDF1F7), fg: p.muted,
                 title: 'Última sincronización',
                 sub: 'Hoy 09:12 · 24 contactos enriquecidos',
                 trailing: _pillBtn(context, 'Ahora', () {
-                  gekoSnack(context, '↻ Sincronizando 1.248 contactos…');
+                  
                   Future.delayed(const Duration(milliseconds: 1400), () {
                     if (mounted) {
-                      gekoSnack(context, '✓ 24 contactos actualizados con fotos y redes');
+                      
                     }
                   });
                 }), last: true),
           ])),
 
+          sectionTitle('FUNCIONES REALES DEL SISTEMA'),
+          _card(Column(children: [
+            _row(context, icon: Icons.phone_in_talk_rounded, bg: p.greenSoft, fg: GekoColors.green,
+                title: 'Identificador de llamadas',
+                sub: 'Actívalo como app de identificación y bloqueo de Android',
+                trailing: _pillBtn(context, 'Activar', () => DeviceServices.openCallScreeningSettings())),
+            _row(context, icon: Icons.visibility_off_rounded, bg: p.blueSoft, fg: GekoColors.blue,
+                title: 'Incógnito real',
+                sub: 'Leer mensajes sin abrir las apps',
+                trailing: _pillBtn(context, 'Activar', () => DeviceServices.openNotificationSettings())),
+            _row(context, icon: Icons.history_rounded, bg: const Color(0xFFEDF1F7), fg: p.muted,
+                title: 'Historial de llamadas',
+                sub: 'Ver tus llamadas reales en Recientes',
+                trailing: _pillBtn(context, 'Activar', () => DeviceServices.requestCallLogPermission()), last: true),
+          ])),
           sectionTitle('MULTI-CUENTA · MODO INCÓGNITO'),
           _card(Column(children: [
             _accRow(context, 'whatsapp'),
@@ -197,11 +213,11 @@ class _AjustesScreenState extends State<AjustesScreen> {
                     final name = th[0] as String;
                     final isDarkTheme = th[1] as bool;
                     if (name != 'Azul Marino' && name != 'Negro Ónix') {
-                      gekoSnack(context, 'El tema “$name” llega en la próxima versión');
+                      
                       return;
                     }
                     darkMode.value = isDarkTheme;
-                    gekoSnack(context, 'Tema “$name” aplicado');
+                    
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
@@ -225,50 +241,6 @@ class _AjustesScreenState extends State<AjustesScreen> {
             ]),
           ),
 
-          sectionTitle('ACERCA DE GEKOCALL'),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [p.goldSoft, p.card]),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFEBD9AE))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.auto_awesome_rounded, size: 15, color: Color(0xFF8A6A22)),
-                const SizedBox(width: 8),
-                Text('Lo mejor de cada app, en una sola',
-                    style: TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w800, color: p.ink)),
-              ]),
-              const SizedBox(height: 12),
-              for (final f in const [
-                ['remove_red_eye_rounded', 'Eyecon', 'Vista de llamada visual: fotos y perfiles de redes en cada llamada.'],
-                ['shield_rounded', 'Truecaller', 'Base antispam mundial, bloqueo inteligente y verificación.'],
-                ['phone_rounded', 'CallApp', 'Grabación de llamadas, fichas sociales y estilo azul marino.'],
-                ['refresh_rounded', 'Sync.ME', 'Contactos siempre al día: fotos, números y datos fusionados.'],
-                ['visibility_off_rounded', 'Peachy Calls', 'Modo incógnito: lee WhatsApp y Telegram sin abrirlos ni mostrar visto.'],
-              ])
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(_iconByName(f[0]), size: 18, color: GekoColors.blue),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(f[1],
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: p.ink)),
-                        Text(f[2],
-                            style: TextStyle(
-                                fontSize: 10.8, height: 1.5, color: p.muted)),
-                      ]),
-                    ),
-                  ]),
-                ),
-            ]),
-          ),
           const SizedBox(height: 16),
           Center(
             child: Text('GekoCall v1.0 · App Flutter · Edición Azul Marino',
@@ -279,20 +251,6 @@ class _AjustesScreenState extends State<AjustesScreen> {
     ]);
   }
 
-  IconData _iconByName(String name) {
-    switch (name) {
-      case 'remove_red_eye_rounded':
-        return Icons.remove_red_eye_rounded;
-      case 'shield_rounded':
-        return Icons.shield_rounded;
-      case 'phone_rounded':
-        return Icons.phone_rounded;
-      case 'refresh_rounded':
-        return Icons.refresh_rounded;
-      default:
-        return Icons.visibility_off_rounded;
-    }
-  }
 
   Widget _card(Widget child) {
     final p = Palette.of(context);

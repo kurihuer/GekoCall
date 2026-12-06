@@ -236,38 +236,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
                       : const Color(0xFF8A3A3D))),
         ]),
       ),
-      card(
-        context,
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.auto_awesome_rounded, size: 15, color: GekoColors.blue),
-            const SizedBox(width: 8),
-            Text('Cómo funciona el buscador',
-                style: TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w800, color: p.ink)),
-          ]),
-          const SizedBox(height: 8),
-          for (final step in const [
-            ['1 · Busca en 8 redes a la vez',
-                'Teléfono, Facebook, X, Telegram, Instagram, TikTok, LinkedIn y WhatsApp.'],
-            ['2 · Ficha completa al instante',
-                'Foto, ubicación, operadora, email, empresa, redes y reputación antispam.'],
-            ['3 · Guarda o actualiza con todo',
-                'Guarda el contacto completo o actualiza el que ya tienes con toda la información.'],
-          ])
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(step[0],
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(step[1],
-                    style: TextStyle(fontSize: 11, color: p.muted, height: 1.5)),
-              ]),
-            ),
-        ]),
-      ),
     ]);
   }
 
@@ -483,8 +451,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
             children: [
               for (final s in c.socials)
                 GestureDetector(
-                  onTap: () => gekoSnack(
-                      context, '${netLabels[s.net]}: ${s.handle} — abría el perfil'),
+                  onTap: () =>  null,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
@@ -535,8 +502,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
               icon: Icons.add_rounded,
               bg: GekoColors.navy,
               fg: Colors.white, onTap: () {
-            gekoSnack(
-                context, '✓ ${c.name} guardado con ${c.socials.length} redes vinculadas');
+            
           }),
           actionButton(context,
               label: 'Actualizar existente',
@@ -559,13 +525,13 @@ class _BuscarScreenState extends State<BuscarScreen> {
               bg: Colors.white,
               fg: p.ink,
               leading: netIcon('whatsapp', 17),
-              onTap: () => gekoSnack(context, 'Abriendo WhatsApp de ${c.name}…')),
+              onTap: () =>  null),
           actionButton(context,
               label: 'Bloquear',
               icon: Icons.block_rounded,
               bg: p.redSoft,
               fg: Colors.red.shade400,
-              onTap: () => gekoSnack(context, '⛔ ${c.name} bloqueado')),
+              onTap: () =>  null),
         ]),
       ]),
     );

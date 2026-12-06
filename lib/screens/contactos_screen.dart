@@ -61,7 +61,7 @@ class _ContactosScreenState extends State<ContactosScreen> {
           const Spacer(),
           GestureDetector(
             onTap: () {
-              gekoSnack(context, 'Actualizando tu directorio…');
+              
               _load(force: true);
             },
             child: Container(
@@ -352,11 +352,11 @@ class _ContactosScreenState extends State<ContactosScreen> {
             const SizedBox(width: 13),
             const Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Así se vería tu agenda enriquecida',
+                Text('Agenda enriquecida (demo)',
                     style: TextStyle(
                         fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white)),
                 SizedBox(height: 2),
-                Text('Fotos, redes sociales, emails y empresas (demo)',
+                Text('Fotos, redes y empresas',
                     style: TextStyle(
                         fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFA9BDE2))),
               ]),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
 import '../models.dart';
+import '../services/device_services.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/sheets.dart';
@@ -19,12 +20,16 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
   String? appKey;
   String threadFilter = 'all';
   bool ghost = true;
+  List<Map<String, dynamic>> captured = [];
   final List<bool> privOn = [true, true, true, true, false, true, false, false];
 
   @override
   void initState() {
     super.initState();
     appKey = widget.openApp;
+    DeviceServices.capturedNotifications().then((l) {
+      if (mounted) setState(() => captured = l);
+    });
   }
 
   @override
@@ -109,7 +114,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                         color: Colors.white)),
                 SizedBox(height: 4),
                 Text(
-                    'Lee mensajes, escucha audios y mira fotos de WhatsApp, Telegram, Messenger e Instagram sin abrirlos. Nadie verá el visto azul.',
+                    'Lee mensajes de WhatsApp, Telegram, Messenger e Instagram sin abrirlos.',
                     style: TextStyle(
                         fontSize: 11.3,
                         height: 1.55,
@@ -121,8 +126,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
             GestureDetector(
               onTap: () {
                 setState(() => ghost = !ghost);
-                gekoSnack(ctx,
-                    ghost ? 'Modo Fantasma activado · nadie verá tu actividad' : 'Modo Fantasma desactivado');
+                
               },
               child: _switch(ghost),
             ),
@@ -135,6 +139,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
           ]),
         ]),
       ),
+      _realInbox(ctx),
       sectionTitle('PRIVACIDAD INSTANTÁNEA', color: const Color(0xFF8FA0BC)),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (var i = 0; i < const [
@@ -230,8 +235,6 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                     style: TextStyle(fontSize: 13, color: p.muted))),
           ),
         ),
-      _infoNote(ctx, '¿Cómo funciona?',
-          'GekoCall capta cada mensaje desde las notificaciones de tu móvil y lo guarda en tu bandeja privada. Textos, fotos, vídeos y audios sin abrir la conversación, incluso los mensajes borrados por el remitente. Requiere permiso de Acceso a notificaciones.'),
     ]);
   }
 
@@ -291,7 +294,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                         fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
                 const SizedBox(height: 4),
                 const Text(
-                    'Cada cuenta tiene su propia bandeja incógnito: lee todos los mensajes sin abrir la app ni mostrar el visto, en todas tus cuentas a la vez.',
+                    'Cada cuenta tiene su bandeja incógnito independiente.',
                     style: TextStyle(
                         fontSize: 11.3,
                         height: 1.55,
@@ -316,8 +319,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
       for (final acc in accs) _accountCard(ctx, app, acc),
       if (accs.length < 4)
         GestureDetector(
-          onTap: () => gekoSnack(ctx,
-              'Escanea el QR o inicia sesión para añadir otra cuenta (máximo 4 por app)'),
+          onTap: () =>  null,
           child: Container(
             height: 56,
             alignment: Alignment.center,
@@ -343,8 +345,6 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.muted)),
         ),
       const SizedBox(height: 13),
-      _infoNote(ctx, 'Multi-cuenta de verdad',
-          'Conecta hasta 4 cuentas de ${info.label} (personal, trabajo, negocio, estudios…). Cada cuenta mantiene su propia bandeja incógnito, sus estadísticas y sus ajustes de privacidad. Cambia entre ellas sin salir de GekoCall ni instalar apps duplicadas.'),
     ]);
   }
 
@@ -380,8 +380,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
             ]),
           ),
           GestureDetector(
-            onTap: () => gekoSnack(
-                ctx, 'Cuenta “${acc.name}”: renombrar, silenciar notificaciones o desconectar'),
+            onTap: () =>  null,
             child: pill('Gestionar', const Color(0xFFEDF1F7), p.muted),
           ),
           const SizedBox(width: 8),
@@ -512,33 +511,6 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
     );
   }
 
-  Widget _infoNote(BuildContext ctx, String title, String text) {
-    final isDark = Theme.of(ctx).brightness == Brightness.dark;
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-          color: const Color(0xFF182744),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF22304C))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.lock_outline_rounded, size: 14, color: Color(0xFF6FA0FF)),
-          const SizedBox(width: 7),
-          Text(title,
-              style: const TextStyle(
-                  fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF6FA0FF))),
-        ]),
-        const SizedBox(height: 7),
-        Text(text,
-            style: const TextStyle(
-                fontSize: 11.2,
-                height: 1.65,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFA9BDE2))),
-      ]),
-    );
-  }
 
   Widget _switch(bool on, {bool small = false}) {
     final size = small ? 44.0 : 52.0;
@@ -586,6 +558,90 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
         ]),
       ),
     );
+  }
+
+  Widget _realInbox(BuildContext ctx) {
+    final p = Palette.of(ctx);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+            child: sectionTitle('MENSAJES CAPTURADOS · REAL',
+                color: const Color(0xFF8FA0BC))),
+        GestureDetector(
+          onTap: () async {
+            await DeviceServices.openNotificationSettings();
+            final l = await DeviceServices.capturedNotifications();
+            if (mounted) setState(() => captured = l);
+          },
+          child:
+              const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF8FA0BC)),
+        ),
+        const SizedBox(width: 12),
+      ]),
+      if (captured.isEmpty)
+        card(
+          ctx,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 6),
+            child: Column(children: [
+              Text('Sin mensajes capturados',
+                  style: TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink)),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () => DeviceServices.openNotificationSettings(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                      color: GekoColors.blue,
+                      borderRadius: BorderRadius.circular(12)),
+                  child: const Text('Activar acceso a notificaciones',
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white)),
+                ),
+              ),
+            ]),
+          ),
+        )
+      else
+        for (final n in captured.take(6))
+          card(
+            ctx,
+            Row(children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                    color: const Color(0xFF132B21),
+                    borderRadius: BorderRadius.circular(11)),
+                child: const Icon(Icons.visibility_off_rounded,
+                    size: 15, color: Color(0xFF7FE3B6)),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${n['app']} · ${n['title']}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: p.ink)),
+                      const SizedBox(height: 2),
+                      Text('${n['text']}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: p.muted)),
+                    ]),
+              ),
+            ]),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          ),
+    ]);
   }
 
   Widget _appEntry(BuildContext ctx, String key) {

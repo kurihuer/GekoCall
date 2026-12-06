@@ -146,8 +146,7 @@ Widget _socialGrid(BuildContext context, Contact c) {
         children: [
           for (final s in c.socials)
             GestureDetector(
-              onTap: () => gekoSnack(
-                  context, '${netLabels[s.net]}: ${s.handle} — abría el perfil real'),
+              onTap: () =>  null,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
@@ -266,7 +265,7 @@ Future<void> showProfileSheet(BuildContext context, Contact c) {
                         Navigator.pop(context);
                         showCallOverlay(context, c, incoming: false);
                       } else {
-                        gekoSnack(context, '${qa[0]} con ${c.name}');
+                        
                       }
                     },
                     child: Container(
@@ -364,8 +363,7 @@ Future<void> showProfileSheet(BuildContext context, Contact c) {
                 bg: GekoColors.navy,
                 fg: Colors.white, onTap: () {
               Navigator.pop(context);
-              gekoSnack(context,
-                  '✓ ${c.name} guardado con ${c.socials.length} redes vinculadas');
+              
             }),
             actionButton(context,
                 label: 'Actualizar',
@@ -392,7 +390,7 @@ Future<void> showProfileSheet(BuildContext context, Contact c) {
                 bg: Colors.white,
                 fg: p.ink,
                 leading: netIcon('whatsapp', 17), onTap: () {
-              gekoSnack(context, 'Abriendo WhatsApp de ${c.name}…');
+              
             }),
             actionButton(context,
                 label: 'Bloquear',
@@ -400,7 +398,7 @@ Future<void> showProfileSheet(BuildContext context, Contact c) {
                 bg: p.redSoft,
                 fg: Colors.red.shade400, onTap: () {
               Navigator.pop(context);
-              gekoSnack(context, '⛔ ${c.name} bloqueado');
+              
             }),
           ]),
         ],
@@ -510,39 +508,11 @@ Future<void> showMergeSheet(BuildContext context, Contact c) {
                   ),
               ]),
             ),
-            Container(
-              margin: const EdgeInsets.only(bottom: 13),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                  color: p.blueSoft,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: p.line)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Icon(Icons.auto_awesome_rounded, size: 14, color: GekoColors.blue),
-                  const SizedBox(width: 7),
-                  Text('Actualización inteligente',
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: GekoColors.blue)),
-                ]),
-                const SizedBox(height: 7),
-                Text(
-                    'Lo que ya tienes no se pierde: GekoCall fusiona la información de cada red con tu contacto actual y la mantiene sincronizada automáticamente.',
-                    style: TextStyle(
-                        fontSize: 11.2,
-                        height: 1.6,
-                        fontWeight: FontWeight.w600,
-                        color: p.muted)),
-              ]),
-            ),
             GestureDetector(
               onTap: () {
                 Navigator.pop(ctx);
                 final n = checked.where((x) => x).length;
-                gekoSnack(context,
-                    '✓ Contacto actualizado: $n campos con toda la información');
+                
               },
               child: Container(
                 height: 48,
@@ -597,33 +567,6 @@ Future<void> showPeekSheet(BuildContext context, ChatThread t) {
           const Icon(Icons.visibility_off_rounded,
               size: 18, color: Color(0xFF7FE3B6)),
         ]),
-        Container(
-          margin: const EdgeInsets.symmetric(vertical: 13),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-              color: const Color(0xFF182744),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFF22304C))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
-              Icon(Icons.visibility_off_rounded, size: 14, color: Color(0xFF6FA0FF)),
-              SizedBox(width: 7),
-              Text('Vista previa en modo incógnito',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF6FA0FF))),
-            ]),
-            const SizedBox(height: 7),
-            Text(
-                'Estás leyendo sin abrir la conversación: nadie ve “visto”, “en línea” ni “escribiendo”. Responde cuando quieras, con total naturalidad.',
-                style: TextStyle(
-                    fontSize: 11.2,
-                    height: 1.6,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFA9BDE2))),
-          ]),
-        ),
         for (final m in t.msgs)
           Align(
             alignment:
@@ -666,8 +609,7 @@ Future<void> showPeekSheet(BuildContext context, ChatThread t) {
               fg: Colors.white,
               onTap: () {
             Navigator.pop(context);
-            gekoSnack(context,
-                'Respuesta enviada sin marcar la conversación como leída');
+            
           }),
           actionButton(context,
               label: 'Marcar leído',
@@ -675,7 +617,7 @@ Future<void> showPeekSheet(BuildContext context, ChatThread t) {
               bg: Colors.transparent,
               fg: const Color(0xFFE9EEF8), onTap: () {
             Navigator.pop(context);
-            gekoSnack(context, 'Conversación marcada como leída');
+            
           }),
         ]),
       ]),
@@ -943,8 +885,7 @@ class _CallScreenState extends State<CallScreen> {
               children: [
                 for (final s in c.socials.take(5)) ...[
                   GestureDetector(
-                    onTap: () => gekoSnack(
-                        context, '${netLabels[s.net]}: ${s.handle}'),
+                    onTap: () =>  null,
                     child: Container(
                       width: 42,
                       height: 42,
@@ -972,22 +913,21 @@ class _CallScreenState extends State<CallScreen> {
                 active: muted,
                 onTap: () => setState(() {
                       muted = !muted;
-                      gekoSnack(context, muted ? 'Silenciado' : 'Micrófono activo');
+                      
                     })),
             _roundAction(
                 icon: Icons.dialpad_rounded,
-                onTap: () => gekoSnack(context, 'Teclado')),
+                onTap: () =>  null),
             _roundAction(
                 icon: Icons.fiber_manual_record_rounded,
                 active: recording,
                 onTap: () => setState(() {
                       recording = !recording;
-                      gekoSnack(context,
-                          recording ? 'Grabación iniciada' : 'Grabación guardada');
+                      
                     })),
             _roundAction(
                 icon: Icons.videocam_rounded,
-                onTap: () => gekoSnack(context, 'Vídeo activado')),
+                onTap: () =>  null),
           ]),
           const Spacer(),
           if (widget.incoming)

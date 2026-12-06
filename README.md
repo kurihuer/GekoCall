@@ -17,10 +17,12 @@ App **Flutter real** (Android) que fusiona lo mejor de **Sync.ME + Eyecon + Call
 | Llamadas / SMS / WhatsApp / email | ✅ Real (intents del sistema) |
 | Búsqueda en redes (Google, FB, X, IG, TG, TikTok, LinkedIn) | ✅ Real (abre la búsqueda) |
 | Temas claro/oscuro | ✅ Real |
-| Historial de llamadas | 🔶 Demo (siguiente paso: `call_log`) |
-| ID de llamadas + antispam | 🔶 Demo de UX — requiere API/backend tipo Truecaller |
-| Modo incógnito (leer sin abrir) | 🔶 Demo de UX — requiere NotificationListenerService nativo |
+| Historial de llamadas | ✅ Real (lector nativo CallLog) |
+| Identificador de llamadas | ✅ Real (CallScreeningService — actívalo en Ajustes) |
+| Bloqueo de spam | ✅ Real (lista local + bloqueo automático) |
+| Modo incógnito (leer sin abrir) | ✅ Real (captura de notificaciones) |
 | Multi-cuenta WhatsApp/Telegram | 🔶 Demo de UX — requiere perfiles/clonación |
+| Base de reputación de números | 🔶 Pendiente de API/backend |
 
 ## 🚀 Compilar
 
@@ -33,9 +35,8 @@ flutter run                    # probar en dispositivo/emulador
 flutter build apk --release    # → build/app/outputs/flutter-apk/app-release.apk
 ```
 
-> Las carpetas `android/` e `ios/` ya vienen preparadas (permisos de contactos
-> e intents incluidos). Si las borras, regenera con:
-> `flutter create . --org com.gekocall --platforms=android,ios`
+> La carpeta `android/` ya viene preparada (permisos, identificador de
+> llamadas, incógnito e intents incluidos). Para iOS: `flutter create . --platforms=ios`.
 
 ## 📂 Estructura
 
@@ -66,11 +67,10 @@ Declarados en `android/app/src/main/AndroidManifest.xml`:
 
 ## 🔌 Roadmap
 
-1. **Historial de llamadas real** (`call_log`).
-2. **ID de llamadas / antispam real**: `CallScreeningService` + API de reputación.
-3. **Modo incógnito real**: `NotificationListenerService` (leer sin abrir la app).
-4. **Multi-cuenta real**: perfiles de Android / clonación de apps.
-5. **Firma de producción + Google Play** (`flutter build appbundle`).
+1. **API de reputación de números** (tipo Truecaller) para el identificador.
+2. **Multi-cuenta real**: perfiles de Android / clonación de apps.
+3. **Firma de producción + Google Play** (`flutter build appbundle`).
+4. **iOS** (Xcode/macOS) con icono e integración equivalente.
 
 ---
-GekoCall v1.1 · App Flutter · Edición Azul Marino
+GekoCall v1.2 · App Flutter · Edición Azul Marino
