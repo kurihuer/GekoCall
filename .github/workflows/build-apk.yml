@@ -23,6 +23,7 @@ jobs:
         run: |
           flutter create --org com.gekocall --project-name gekocall --platforms=android,ios /tmp/nexo_scaffold
           cp -rn /tmp/nexo_scaffold/android /tmp/nexo_scaffold/ios .
+          sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G -XX:ReservedCodeCacheSize=512m/-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m/' android/gradle.properties
 
       - name: Dependencias
         run: flutter pub get

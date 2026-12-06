@@ -10,7 +10,7 @@ Widget _sheet(BuildContext context, Widget content, {bool dark = false}) {
   final theme = dark ? AppTheme.dark() : Theme.of(context);
   return Theme(
     data: theme,
-    builder: (ctx, _) {
+    child: Builder(builder: (ctx) {
       final p = Palette.of(ctx);
       return Container(
         constraints: BoxConstraints(
@@ -38,7 +38,7 @@ Widget _sheet(BuildContext context, Widget content, {bool dark = false}) {
           ],
         ),
       );
-    },
+    }),
   );
 }
 
