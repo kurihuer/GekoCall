@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
+import '../services/device_services.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -148,6 +149,23 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 }), last: true),
           ])),
 
+          sectionTitle('FUNCIONES REALES DEL SISTEMA'),
+          _card(Column(children: [
+            _row(context, icon: Icons.phone_in_talk_rounded, bg: p.greenSoft, fg: GekoColors.green,
+                title: 'Identificador de llamadas',
+                sub: 'Activa GekoCall como app de identificación y bloqueo de Android',
+                trailing: _pillBtn(context, 'Activar', () async {
+                  final ok = await DeviceServices.openCallScreeningSettings();
+                  if (!ok && mounted) gekoSnack(context, 'No se pudo abrir la configuración');
+                })),
+            _row(context, icon: Icons.visibility_off_rounded, bg: p.blueSoft, fg: GekoColors.blue,
+                title: 'Incógnito real (notificaciones)',
+                sub: 'Lee mensajes de WhatsApp y Telegram sin abrir las apps',
+                trailing: _pillBtn(context, 'Activar', () async {
+                  final ok = await DeviceServices.openNotificationSettings();
+                  if (!ok && mounted) gekoSnack(context, 'No se pudo abrir la configuración');
+                }), last: true),
+          ])),
           sectionTitle('MULTI-CUENTA · MODO INCÓGNITO'),
           _card(Column(children: [
             _accRow(context, 'whatsapp'),

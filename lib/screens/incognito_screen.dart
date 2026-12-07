@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
 import '../models.dart';
+import '../services/device_services.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/sheets.dart';
@@ -20,11 +21,18 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
   String threadFilter = 'all';
   bool ghost = true;
   final List<bool> privOn = [true, true, true, true, false, true, false, false];
+  List<Map<String, dynamic>> captured = [];
 
   @override
   void initState() {
     super.initState();
     appKey = widget.openApp;
+    _loadCaptured();
+  }
+
+  Future<void> _loadCaptured() async {
+    final list = await DeviceServices.capturedNotifications();
+    if (mounted) setState(() => captured = list);
   }
 
   @override
@@ -135,6 +143,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
           ]),
         ]),
       ),
+      _realInbox(ctx),
       sectionTitle('PRIVACIDAD INSTANTÁNEA', color: const Color(0xFF8FA0BC)),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (var i = 0; i < const [
@@ -448,6 +457,90 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
           ),
       ]),
     );
+  }
+
+  /* ---------------- incógnito real: notificaciones capturadas ---------------- */
+  Widget _realInbox(BuildContext ctx) {
+    final p = Palette.of(ctx);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      sectionTitle('MENSAJES CAPTURADOS · REAL (${captured.length})',
+          color: const Color(0xFF8FA0BC)),
+      card(
+        ctx,
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.notifications_active_rounded,
+                size: 15, color: Color(0xFF7FE3B6)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Tu bandeja incógnito real',
+                  style: TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink)),
+            ),
+            GestureDetector(
+              onTap: _loadCaptured,
+              child: Icon(Icons.refresh_rounded, size: 15, color: p.muted),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          if (captured.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                  'Todavía no hay mensajes capturados. Activa el acceso a notificaciones y los mensajes de WhatsApp, Telegram, Messenger e Instagram aparecerán aquí sin abrir las apps: nadie verá el “visto”, ni “en línea”, ni “escribiendo”.',
+                  style: TextStyle(fontSize: 11.2, height: 1.65, color: p.muted)),
+            )
+          else
+            for (final item in captured.take(8))
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: p.line))),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        pill('${item['app']}', const Color(0xFF132B21),
+                            const Color(0xFF7FE3B6)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('${item['title']}',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 11.8,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.ink)),
+                        ),
+                      ]),
+                      const SizedBox(height: 4),
+                      Text('${item['text']}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              TextStyle(fontSize: 11.2, height: 1.5, color: p.muted)),
+                    ]),
+              ),
+          const SizedBox(height: 12),
+          GestureDetector(
+            onTap: () async {
+              await DeviceServices.openNotificationSettings();
+              _loadCaptured();
+            },
+            child: Container(
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: GekoColors.blue, borderRadius: BorderRadius.circular(13)),
+              child: const Text('Activar acceso a notificaciones (incógnito real)',
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
+            ),
+          ),
+        ]),
+      ),
+    ]);
   }
 
   /* ---------------- piezas comunes ---------------- */

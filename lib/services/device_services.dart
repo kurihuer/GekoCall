@@ -1,3 +1,5 @@
+import 'package:call_log/call_log.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -34,7 +36,61 @@ class DeviceContact {
 /// Acceso a las funciones reales del teléfono:
 /// directorio de contactos, llamadas, SMS, WhatsApp y búsqueda en redes.
 class DeviceServices {
+  static const _channel = MethodChannel('gekocall/device');
   static List<DeviceContact>? _cache;
+
+  /* ---------- puente nativo: identificador de llamadas e incógnito ---------- */
+
+  /// Abre la pantalla de Android para activar a GekoCall como
+  /// "Identificador de llamadas y spam" (Call screening).
+  static Future<bool> openCallScreeningSettings() async {
+    try {
+      return await _channel.invokeMethod('openCallScreeningSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Abre el acceso a notificaciones (necesario para el modo incógnito real).
+  static Future<bool> openNotificationSettings() async {
+    try {
+      return await _channel.invokeMethod('openNotificationSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Notificaciones de mensajería capturadas sin abrir las apps.
+  static Future<List<Map<String, dynamic>>> capturedNotifications() async {
+    try {
+      final raw = await _channel.invokeMethod<List>('getCapturedNotifications');
+      return (raw ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Permiso de historial de llamadas (READ_CALL_LOG).
+  static Future<bool> requestCallLogPermission() async {
+    try {
+      return await _channel.invokeMethod('requestCallLogPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Historial REAL de llamadas del teléfono.
+  static Future<List<CallLogEntry>> loadCallHistory() async {
+    try {
+      final granted = await requestCallLogPermission();
+      if (!granted) return [];
+      return await CallLog.query();
+    } catch (_) {
+      return [];
+    }
+  }
 
   /// Carga los contactos reales del teléfono (con permiso).
   static Future<List<DeviceContact>> loadContacts({bool force = false}) async {
