@@ -69,7 +69,7 @@ class _ContactosScreenState extends State<ContactosScreen> {
           const Spacer(),
           GestureDetector(
             onTap: () {
-              gekoSnack(context, 'Actualizando tu directorio…');
+              
               _load(force: true);
             },
             child: Container(

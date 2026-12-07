@@ -80,8 +80,8 @@ class _RecientesScreenState extends State<RecientesScreen> {
                         color: Colors.white))),
           ),
           const SizedBox(width: 11),
-          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Recientes',
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Recientes',
                 style: TextStyle(
                     fontSize: 21,
                     fontWeight: FontWeight.w800,

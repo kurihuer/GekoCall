@@ -6,6 +6,7 @@ import 'screens/buscar_screen.dart';
 import 'screens/contactos_screen.dart';
 import 'screens/incognito_screen.dart';
 import 'screens/recientes_screen.dart';
+import 'services/device_services.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -37,6 +38,63 @@ class GekoCallApp extends StatelessWidget {
   }
 }
 
+/// Introducción que se muestra UNA SOLA VEZ (primera apertura).
+class _IntroOverlay extends StatelessWidget {
+  final VoidCallback onClose;
+  const _IntroOverlay({required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.black.withOpacity(.55),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(30),
+      child: Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+            color: Colors.white, borderRadius: BorderRadius.circular(24)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+                color: const Color(0xFF1FA971),
+                borderRadius: BorderRadius.circular(18)),
+            child:
+                const Icon(Icons.phone_rounded, color: Colors.white, size: 28),
+          ),
+          const SizedBox(height: 14),
+          const Text('GekoCall',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          const Text(
+              'Tu directorio real en “Mi teléfono”.\nLlamadas, SMS y WhatsApp con un toque.\nBúsqueda en redes e Incógnito.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 12.5, height: 1.7, color: Color(0xFF6C7C95))),
+          const SizedBox(height: 18),
+          GestureDetector(
+            onTap: onClose,
+            child: Container(
+              width: double.infinity,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: GekoColors.navy,
+                  borderRadius: BorderRadius.circular(14)),
+              child: const Text('Entendido',
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -48,6 +106,15 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   String? _incognitoApp;
   int _incognitoKey = 0;
+  bool _showIntro = false;
+
+  @override
+  void initState() {
+    super.initState();
+    DeviceServices.shouldShowIntro().then((v) {
+      if (mounted && v) setState(() => _showIntro = true);
+    });
+  }
 
   void _goTab(int i) {
     setState(() {
@@ -72,7 +139,8 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
+    return Stack(children: [
+      Scaffold(
       body: IndexedStack(
         index: _tab,
         children: [
@@ -100,7 +168,15 @@ class _HomeShellState extends State<HomeShell> {
           _navItem(4, 'Ajustes', Icons.settings_rounded, p, dark),
         ]),
       ),
-    );
+      ),
+      if (_showIntro)
+        Positioned.fill(
+          child: _IntroOverlay(onClose: () {
+            setState(() => _showIntro = false);
+            DeviceServices.markIntroSeen();
+          }),
+        ),
+    ]);
   }
 
   Widget _navItem(int index, String label, IconData icon, Palette p, bool dark) {

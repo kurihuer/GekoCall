@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Contacto real del teléfono (mínimo, sin dependencias cruzadas).
