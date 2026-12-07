@@ -5,6 +5,7 @@ import 'screens/ajustes_screen.dart';
 import 'screens/buscar_screen.dart';
 import 'screens/contactos_screen.dart';
 import 'screens/incognito_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/recientes_screen.dart';
 import 'services/device_services.dart';
 import 'state.dart';
@@ -32,7 +33,7 @@ class GekoCallApp extends StatelessWidget {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-        home: const HomeShell(),
+        home: const StartupGate(),
       ),
     );
   }
@@ -92,6 +93,42 @@ class _IntroOverlay extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// Decide qué mostrar al arrancar: onboarding (primera vez) o la app.
+class StartupGate extends StatefulWidget {
+  const StartupGate({super.key});
+
+  @override
+  State<StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<StartupGate> {
+  bool? done;
+
+  @override
+  void initState() {
+    super.initState();
+    DeviceServices.getBoolSetting('intro_seen').then((v) {
+      if (mounted) setState(() => done = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (done == null) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF0A1F44),
+        body: Center(
+            child: CircularProgressIndicator(color: Color(0xFF1FA971))),
+      );
+    }
+    if (done!) return const HomeShell();
+    return OnboardingScreen(onDone: () {
+      DeviceServices.markIntroSeen();
+      setState(() => done = true);
+    });
   }
 }
 

@@ -104,6 +104,22 @@ Future<void> showDeviceContactSheet(BuildContext context, DeviceContact c) {
               gekoSnack(context, 'WhatsApp no está instalado');
             }
           }),
+          actionButton(context,
+              label: 'Bloquear',
+              icon: Icons.block_rounded,
+              bg: const Color(0xFFE5484D),
+              fg: Colors.white,
+              onTap: () async {
+            Navigator.pop(context);
+            final ok = await DeviceServices.blockNumber(c.firstPhone);
+            if (context.mounted) {
+              gekoSnack(
+                  context,
+                  ok
+                      ? '⛔ ${c.name} bloqueado — sus llamadas serán rechazadas'
+                      : 'No se pudo bloquear el número');
+            }
+          }),
         ]),
         const SizedBox(height: 8),
         for (final ph in c.phones.take(4))

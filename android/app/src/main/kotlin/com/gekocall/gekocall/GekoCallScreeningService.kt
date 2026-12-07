@@ -72,10 +72,16 @@ class GekoCallScreeningService : CallScreeningService() {
 
     private fun isSpam(number: String): Boolean {
         val digits = number.filter { it.isDigit() }
-        return spamNumbers.any { spam ->
-            val spamDigits = spam.filter { it.isDigit() }
-            digits == spamDigits || digits.endsWith(spamDigits.takeLast(9))
+        if (digits.isEmpty()) return false
+        val matches: (String) -> Boolean = { candidate ->
+            val c = candidate.filter { it.isDigit() }
+            c.isNotEmpty() && (digits == c || digits.endsWith(c.takeLast(9)))
         }
+        if (spamNumbers.any(matches)) return true
+        // Números bloqueados por el usuario desde la app.
+        val blocked = getSharedPreferences("gekocall_prefs", MODE_PRIVATE)
+            .getStringSet("blocked", emptySet()) ?: emptySet()
+        return blocked.any(matches)
     }
 
     private fun lookupName(number: String): String? {

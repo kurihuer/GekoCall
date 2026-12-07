@@ -15,6 +15,113 @@ class AjustesScreen extends StatefulWidget {
 }
 
 class _AjustesScreenState extends State<AjustesScreen> {
+  List<String> blocked = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBlocked();
+  }
+
+  Future<void> _loadBlocked() async {
+    final list = await DeviceServices.blockedNumbers();
+    if (mounted) setState(() => blocked = list);
+  }
+
+  Future<void> _askBlockNumber(BuildContext context) async {
+    final controller = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Bloquear número',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(hintText: '+34 600 000 000'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () async {
+              final n = controller.text.trim();
+              Navigator.pop(ctx);
+              if (n.isNotEmpty) {
+                await DeviceServices.blockNumber(n);
+                _loadBlocked();
+              }
+            },
+            child: const Text('Bloquear'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _blockedSection(BuildContext context) {
+    final p = Palette.of(context);
+    return Column(children: [
+      sectionTitle('NÚMEROS BLOQUEADOS (${blocked.length})'),
+      _card(Column(children: [
+        if (blocked.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+                'Todavía no has bloqueado ningún número. Los números bloqueados se rechazan automáticamente.',
+                style: TextStyle(fontSize: 11.2, height: 1.55, color: p.muted)),
+          )
+        else
+          for (final n in blocked)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: p.line))),
+              child: Row(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                      color: p.redSoft, borderRadius: BorderRadius.circular(11)),
+                  child: const Icon(Icons.block_rounded,
+                      size: 15, color: GekoColors.red),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(n,
+                      style: TextStyle(
+                          fontSize: 12.8,
+                          fontWeight: FontWeight.w700,
+                          color: p.ink)),
+                ),
+                GestureDetector(
+                  onTap: () async {
+                    await DeviceServices.unblockNumber(n);
+                    _loadBlocked();
+                  },
+                  child: pill('DESBLOQUEAR', p.greenSoft, GekoColors.green),
+                ),
+              ]),
+            ),
+        const SizedBox(height: 10),
+        GestureDetector(
+          onTap: () => _askBlockNumber(context),
+          child: Container(
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: GekoColors.navy, borderRadius: BorderRadius.circular(13)),
+            child: const Text('+ Bloquear un número',
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
+          ),
+        ),
+      ])),
+    ]);
+  }
+
   final Map<String, bool> toggles = {
     'bloqueo': true,
     'alerta': true,
@@ -122,6 +229,8 @@ class _AjustesScreenState extends State<AjustesScreen> {
                   }
                 }), last: true),
           ])),
+
+          _blockedSection(context),
 
           sectionTitle('PROTECCIÓN'),
           _card(Column(children: [

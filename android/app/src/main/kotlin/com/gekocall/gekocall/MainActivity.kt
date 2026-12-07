@@ -10,10 +10,18 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-/// Puente nativo de GekoCall: identificador de llamadas, incógnito y permisos.
+/// Puente nativo de GekoCall: identificador de llamadas, incógnito,
+/// números bloqueados y ajustes persistentes.
 class MainActivity : FlutterActivity() {
     private val channelName = "gekocall/device"
+    private val prefsName = "gekocall_prefs"
     private var pendingPermissionResult: MethodChannel.Result? = null
+
+    private fun prefs() = getSharedPreferences(prefsName, MODE_PRIVATE)
+
+
+    private fun blockedSet(): MutableSet<String> =
+        prefs().getStringSet("blocked", emptySet())?.toMutableSet() ?: mutableSetOf()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -49,7 +57,33 @@ class MainActivity : FlutterActivity() {
                     }
                     "getCallHistory" -> {
                         try {
-                            result.success(queryCallLog())
+                            val items = mutableListOf<Map<String, Any?>>()
+                            val cursor = contentResolver.query(
+                                android.provider.CallLog.Calls.CONTENT_URI,
+                                null, null, null,
+                                android.provider.CallLog.Calls.DATE + " DESC"
+                            )
+                            cursor?.use {
+                                val numIdx = it.getColumnIndex(android.provider.CallLog.Calls.NUMBER)
+                                val nameIdx = it.getColumnIndex(android.provider.CallLog.Calls.CACHED_NAME)
+                                val typeIdx = it.getColumnIndex(android.provider.CallLog.Calls.TYPE)
+                                val dateIdx = it.getColumnIndex(android.provider.CallLog.Calls.DATE)
+                                val durIdx = it.getColumnIndex(android.provider.CallLog.Calls.DURATION)
+                                var count = 0
+                                while (it.moveToNext() && count < 300) {
+                                    items.add(
+                                        mapOf(
+                                            "number" to it.getString(numIdx),
+                                            "name" to it.getString(nameIdx),
+                                            "type" to it.getInt(typeIdx),
+                                            "time" to it.getLong(dateIdx),
+                                            "duration" to it.getInt(durIdx)
+                                        )
+                                    )
+                                    count++
+                                }
+                            }
+                            result.success(items)
                         } catch (e: Exception) {
                             result.success(emptyList<Map<String, Any?>>())
                         }
@@ -64,53 +98,40 @@ class MainActivity : FlutterActivity() {
                             requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 1001)
                         }
                     }
+                    "getBlockedNumbers" -> {
+                        result.success(blockedSet().sorted())
+                    }
+                    "blockNumber" -> {
+                        val number = call.argument<String>("number") ?: ""
+                        if (number.isBlank()) {
+                            result.success(false)
+                        } else {
+                            val set = blockedSet()
+                            set.add(number)
+                            prefs().edit().putStringSet("blocked", set).apply()
+                            result.success(true)
+                        }
+                    }
+                    "unblockNumber" -> {
+                        val number = call.argument<String>("number") ?: ""
+                        val set = blockedSet()
+                        set.remove(number)
+                        prefs().edit().putStringSet("blocked", set).apply()
+                        result.success(true)
+                    }
+                    "getBoolSetting" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        result.success(prefs().getBoolean(key, false))
+                    }
+                    "setBoolSetting" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        val value = call.argument<Boolean>("value") ?: false
+                        prefs().edit().putBoolean(key, value).apply()
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
-    }
-
-    /// Historial real de llamadas del sistema (CallLog).
-    private fun queryCallLog(): List<Map<String, Any?>> {
-        val out = mutableListOf<Map<String, Any?>>()
-        if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return out
-        }
-        val cursor = contentResolver.query(
-            android.provider.CallLog.Calls.CONTENT_URI,
-            arrayOf(
-                android.provider.CallLog.Calls.CACHED_NAME,
-                android.provider.CallLog.Calls.NUMBER,
-                android.provider.CallLog.Calls.TYPE,
-                android.provider.CallLog.Calls.DATE,
-                android.provider.CallLog.Calls.DURATION
-            ),
-            null,
-            null,
-            android.provider.CallLog.Calls.DATE + " DESC"
-        )
-        cursor?.use {
-            val nameIdx = it.getColumnIndex(android.provider.CallLog.Calls.CACHED_NAME)
-            val numIdx = it.getColumnIndex(android.provider.CallLog.Calls.NUMBER)
-            val typeIdx = it.getColumnIndex(android.provider.CallLog.Calls.TYPE)
-            val dateIdx = it.getColumnIndex(android.provider.CallLog.Calls.DATE)
-            val durIdx = it.getColumnIndex(android.provider.CallLog.Calls.DURATION)
-            var count = 0
-            while (it.moveToNext() && count < 300) {
-                out.add(
-                    mapOf(
-                        "name" to it.getString(nameIdx),
-                        "number" to it.getString(numIdx),
-                        "type" to it.getInt(typeIdx),
-                        "time" to it.getLong(dateIdx),
-                        "duration" to it.getLong(durIdx)
-                    )
-                )
-                count++
-            }
-        }
-        return out
     }
 
     override fun onRequestPermissionsResult(

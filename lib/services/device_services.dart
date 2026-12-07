@@ -172,4 +172,62 @@ class DeviceServices {
     final url = urls[net] ?? urls['google']!;
     return _launch(Uri.parse(url));
   }
+
+  /* ---------- números bloqueados (persistencia nativa real) ---------- */
+
+  /// Números que el identificador de llamadas rechazará.
+  static Future<List<String>> blockedNumbers() async {
+    try {
+      final raw = await _channel.invokeMethod<List>('getBlockedNumbers');
+      return (raw ?? []).cast<String>();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Bloquea un número para llamadas entrantes (lo aplica GekoCallScreeningService).
+  static Future<bool> blockNumber(String number) async {
+    try {
+      return await _channel.invokeMethod('blockNumber', {'number': number}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Desbloquea un número.
+  static Future<bool> unblockNumber(String number) async {
+    try {
+      return await _channel.invokeMethod('unblockNumber', {'number': number}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* ---------- ajustes persistentes ---------- */
+
+  /// Introducción: se muestra solo la primera vez.
+  static Future<bool> shouldShowIntro() async => !(await getBoolSetting('intro_seen'));
+
+  /// Marca la introducción como vista.
+  static Future<void> markIntroSeen() async {
+    await setBoolSetting('intro_seen', true);
+  }
+
+  static Future<bool> getBoolSetting(String key) async {
+    try {
+      return await _channel.invokeMethod('getBoolSetting', {'key': key}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> setBoolSetting(String key, bool value) async {
+    try {
+      return await _channel
+              .invokeMethod('setBoolSetting', {'key': key, 'value': value}) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 }
