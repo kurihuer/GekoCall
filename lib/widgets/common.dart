@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../models.dart';
 import '../theme.dart';
 
 /// Colores de marca de cada red social.
@@ -28,7 +27,7 @@ const Map<String, String> netLabels = {
   'snapchat': 'Snapchat',
 };
 
-/// Icono genérico a partir del nombre usado en los datos.
+/// Icono genérico a partir de un nombre.
 IconData glyph(String name) {
   switch (name) {
     case 'phone':
@@ -55,8 +54,6 @@ IconData glyph(String name) {
       return Icons.shield_rounded;
     case 'warn':
       return Icons.warning_amber_rounded;
-    case 'star':
-      return Icons.star_rounded;
     case 'block':
       return Icons.block_rounded;
     case 'ghost':
@@ -65,14 +62,10 @@ IconData glyph(String name) {
       return Icons.check_rounded;
     case 'refresh':
       return Icons.refresh_rounded;
-    case 'eye':
-      return Icons.remove_red_eye_rounded;
     case 'lock':
       return Icons.lock_outline_rounded;
     case 'clock':
       return Icons.schedule_rounded;
-    case 'mic':
-      return Icons.mic_rounded;
     case 'globe':
       return Icons.public_rounded;
     case 'bell':
@@ -83,18 +76,8 @@ IconData glyph(String name) {
       return Icons.add_rounded;
     case 'sparkle':
       return Icons.auto_awesome_rounded;
-    case 'layers':
-      return Icons.layers_rounded;
     case 'doc':
       return Icons.description_rounded;
-    case 'music':
-      return Icons.music_note_rounded;
-    case 'insta':
-      return Icons.camera_alt_rounded;
-    case 'work':
-      return Icons.work_rounded;
-    case 'ghostApp':
-      return Icons.pest_control_rodent;
     default:
       return Icons.circle;
   }
@@ -126,6 +109,13 @@ Widget netIcon(String net, double size) {
               fontSize: size * 0.42,
               fontWeight: FontWeight.w800,
               height: 1));
+    case 'snapchat':
+      child = Text('S',
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: size * 0.52,
+              fontWeight: FontWeight.w800,
+              height: 1));
     case 'instagram':
       child = Icon(Icons.camera_alt_rounded, color: Colors.white, size: size * 0.52);
     case 'telegram':
@@ -134,13 +124,6 @@ Widget netIcon(String net, double size) {
       child = Icon(Icons.chat_bubble_rounded, color: Colors.white, size: size * 0.52);
     case 'tiktok':
       child = Icon(Icons.music_note_rounded, color: Colors.white, size: size * 0.55);
-    case 'snapchat':
-      child = Text('S',
-          style: TextStyle(
-              color: Colors.white,
-              fontSize: size * 0.52,
-              fontWeight: FontWeight.w800,
-              height: 1));
     default:
       child = Icon(Icons.public, color: Colors.white, size: size * 0.52);
   }
@@ -153,63 +136,21 @@ Widget netIcon(String net, double size) {
   );
 }
 
-/// Fila compacta de redes sociales del contacto.
-Widget netsRow(List<Social> socials, double size) {
-  final shown = socials.take(5).toList();
-  final extra = socials.length - shown.length;
-  return Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final s in shown) ...[
-        netIcon(s.net, size),
-        const SizedBox(width: 4),
-      ],
-      if (extra > 0)
-        Container(
-          width: size,
-          height: size,
-          decoration: const BoxDecoration(
-              color: Color(0xFFE7ECF5), shape: BoxShape.circle),
-          alignment: Alignment.center,
-          child: Text('+$extra',
-              style: TextStyle(
-                  fontSize: size * 0.38,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF4A5B78))),
-        ),
-    ],
-  );
-}
-
-/// Avatar con foto (si existe) y fallback con iniciales.
-Widget avatar(Contact c, double size) {
+/// Avatar con iniciales y color estable.
+Widget initialsAvatar(String name, int colorValue, double size) {
+  final parts = name.split(' ').where((w) => w.isNotEmpty).toList();
+  final init =
+      parts.isEmpty ? '?' : parts.take(2).map((w) => w[0]).join().toUpperCase();
   return Container(
     width: size,
     height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: c.color,
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: c.img == null
-        ? Center(
-            child: Text(c.initials,
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: size * 0.36,
-                    fontWeight: FontWeight.w800)),
-          )
-        : Image.asset(
-            c.img!,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Center(
-              child: Text(c.initials,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: size * 0.36,
-                      fontWeight: FontWeight.w800)),
-            ),
-          ),
+    decoration: BoxDecoration(color: Color(colorValue), shape: BoxShape.circle),
+    alignment: Alignment.center,
+    child: Text(init,
+        style: TextStyle(
+            color: Colors.white,
+            fontSize: size * 0.36,
+            fontWeight: FontWeight.w800)),
   );
 }
 

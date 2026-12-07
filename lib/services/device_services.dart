@@ -1,4 +1,3 @@
-import 'package:call_log/call_log.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
 import 'package:url_launcher/url_launcher.dart';
@@ -38,6 +37,9 @@ class DeviceContact {
 class DeviceServices {
   static const _channel = MethodChannel('gekocall/device');
   static List<DeviceContact>? _cache;
+
+  /// Contactos ya cargados (para búsquedas instantáneas, p.ej. el teclado).
+  static List<DeviceContact> get contactsCache => _cache ?? [];
 
   /* ---------- puente nativo: identificador de llamadas e incógnito ---------- */
 
@@ -81,12 +83,15 @@ class DeviceServices {
     }
   }
 
-  /// Historial REAL de llamadas del teléfono.
-  static Future<List<CallLogEntry>> loadCallHistory() async {
+  /// Historial REAL de llamadas del teléfono (CallLog nativo).
+  static Future<List<Map<String, dynamic>>> loadCallHistory() async {
     try {
       final granted = await requestCallLogPermission();
       if (!granted) return [];
-      return await CallLog.query();
+      final raw = await _channel.invokeMethod<List>('getCallHistory');
+      return (raw ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
     } catch (_) {
       return [];
     }
