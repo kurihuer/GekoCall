@@ -8,28 +8,63 @@ import '../widgets/sheets.dart';
 /// Historial REAL de llamadas del teléfono.
 class RecientesScreen extends StatefulWidget {
   final VoidCallback onGoSearch;
-  const RecientesScreen({super.key, required this.onGoSearch});
+  final bool active;
+  const RecientesScreen({
+    super.key,
+    required this.onGoSearch,
+    this.active = false,
+  });
 
   @override
   State<RecientesScreen> createState() => _RecientesScreenState();
 }
 
-class _RecientesScreenState extends State<RecientesScreen> {
+class _RecientesScreenState extends State<RecientesScreen>
+    with WidgetsBindingObserver {
   String filter = 'all';
   bool loading = true;
+  bool hasPermission = false;
+  bool _asked = false;
   List<Map<String, dynamic>> history = [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant RecientesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.active) _load();
+  }
+
+  Future<void> _load({bool ask = false}) async {
+    if (!mounted) return;
     setState(() => loading = true);
-    final entries = await DeviceServices.loadCallHistory();
+    var granted = await DeviceServices.hasCallLogPermission();
+    if (!granted && (ask || !_asked)) {
+      _asked = true;
+      granted = await DeviceServices.requestCallLogPermission();
+    }
+    final entries = granted
+        ? await DeviceServices.loadCallHistory()
+        : <Map<String, dynamic>>[];
     if (!mounted) return;
     setState(() {
+      hasPermission = granted;
       history = entries;
       loading = false;
     });
@@ -96,7 +131,8 @@ class _RecientesScreenState extends State<RecientesScreen> {
           _headerBtn(
               icon: Icons.dialpad_rounded, onTap: () => showDialer(context)),
           const SizedBox(width: 9),
-          _headerBtn(icon: Icons.refresh_rounded, onTap: _load),
+          _headerBtn(
+              icon: Icons.refresh_rounded, onTap: () => _load(ask: true)),
         ]),
         const SizedBox(height: 12),
         GestureDetector(
@@ -162,9 +198,40 @@ class _RecientesScreenState extends State<RecientesScreen> {
                     child: CircularProgressIndicator(
                         color: GekoColors.blue, strokeWidth: 2.5)),
               )
-            : history.isEmpty
+            : !hasPermission
                 ? _permissionCard(context, p)
-                : ListView(
+                : history.isEmpty
+                    ? ListView(
+                        padding: const EdgeInsets.fromLTRB(15, 16, 15, 30),
+                        children: [
+                          card(
+                            context,
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 24, horizontal: 8),
+                              child: Column(children: [
+                                Icon(Icons.call_rounded,
+                                    size: 38, color: p.muted),
+                                const SizedBox(height: 10),
+                                Text('Todavía no hay llamadas',
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: p.ink)),
+                                const SizedBox(height: 5),
+                                Text(
+                                    'Cuando hagas o recibas una llamada aparecerá aquí.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        fontSize: 11.5, color: p.muted)),
+                              ]),
+                            ),
+                          ),
+                        ],
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () => _load(),
+                        child: ListView(
                     padding: const EdgeInsets.fromLTRB(15, 16, 15, 30),
                     children: [
                       for (final day in groups.keys) ...[
@@ -193,6 +260,7 @@ class _RecientesScreenState extends State<RecientesScreen> {
                         ),
                     ],
                   ),
+                      ),
       ),
     ]);
   }
@@ -216,7 +284,7 @@ class _RecientesScreenState extends State<RecientesScreen> {
                 style: TextStyle(fontSize: 11.5, height: 1.6, color: p.muted)),
             const SizedBox(height: 15),
             GestureDetector(
-              onTap: _load,
+              onTap: () => _load(ask: true),
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 12),

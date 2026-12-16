@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.READ_CALL_LOG"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="GekoCall"
         android:name="${applicationName}"
@@ -36,6 +37,7 @@
         <!-- Identificador de llamadas real (rol Call screening de Android) -->
         <service
             android:name=".GekoCallScreeningService"
+            android:label="GekoCall Identificador"
             android:permission="android.permission.BIND_SCREENING_SERVICE"
             android:exported="true">
             <intent-filter>

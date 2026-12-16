@@ -12,7 +12,8 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with WidgetsBindingObserver {
   final Map<String, bool> status = {
     'contacts': false,
     'calllog': false,
@@ -23,18 +24,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
   }
 
-  Future<void> _refresh() async {
-    // Refresca los indicadores después de volver de la configuración de Android.
-    await Future.delayed(const Duration(milliseconds: 600));
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final contacts = await DeviceServices.hasContactsPermission();
+    final calllog = await DeviceServices.hasCallLogPermission();
+    final screening = await DeviceServices.hasCallScreeningRole();
+    final notifications = await DeviceServices.hasNotificationAccess();
     if (!mounted) return;
-    setState(() {});
+    setState(() {
+      status['contacts'] = contacts;
+      status['calllog'] = calllog;
+      status['screening'] = screening;
+      status['notifications'] = notifications;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final activeCount = status.values.where((v) => v).length;
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(gradient: GekoColors.heroGradient),
@@ -50,19 +71,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: const Icon(Icons.phone_rounded, size: 26, color: Colors.white),
             ),
             const SizedBox(width: 13),
-            const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Bienvenido a GekoCall',
-                  style: TextStyle(
-                      fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white)),
-              Text('Tu teléfono, con superpoderes 🦎',
-                  style: TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFA9BDE2))),
-            ]),
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Bienvenido a GekoCall',
+                    style: TextStyle(
+                        fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white)),
+                Text('Tu teléfono, con superpoderes 🦎',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFA9BDE2))),
+              ]),
+            ),
           ]),
           const SizedBox(height: 16),
-          const Text(
-              'Activa estos 4 permisos para desbloquear todas las funciones. Tú controlas cada uno:',
-              style: TextStyle(
+          Text(
+              'Activa estos permisos para desbloquear todas las funciones ($activeCount de 4 activos). Tú controlas cada uno:',
+              style: const TextStyle(
                   fontSize: 12.5, height: 1.6, color: Color(0xFFA9BDE2))),
           const SizedBox(height: 18),
           Expanded(
@@ -71,36 +96,39 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 icon: Icons.contacts_rounded,
                 title: 'Contactos',
                 desc: 'Ver tu directorio real y llamar con un toque.',
+                active: status['contacts']!,
                 onTap: () async {
-                  await DeviceContactsRequest.request();
-                  _refresh();
+                  await DeviceServices.requestContactsPermission();
+                  _check();
                 },
               ),
               _permCard(
                 icon: Icons.history_rounded,
                 title: 'Historial de llamadas',
                 desc: 'Tus llamadas reales con nombre, tipo y duración.',
+                active: status['calllog']!,
                 onTap: () async {
                   await DeviceServices.requestCallLogPermission();
-                  _refresh();
+                  _check();
                 },
               ),
               _permCard(
                 icon: Icons.phone_in_talk_rounded,
                 title: 'Identificador de llamadas',
-                desc: 'Identifica quién llama y bloquea spam automáticamente.',
+                desc: 'Identifica quién llama y bloquea tus números bloqueados.',
+                active: status['screening']!,
                 onTap: () async {
                   await DeviceServices.openCallScreeningSettings();
-                  _refresh();
+                  await DeviceServices.requestNotificationPermission();
                 },
               ),
               _permCard(
                 icon: Icons.visibility_off_rounded,
                 title: 'Modo incógnito',
                 desc: 'Leer mensajes sin abrir las apps ni mostrar el “visto”.',
+                active: status['notifications']!,
                 onTap: () async {
                   await DeviceServices.openNotificationSettings();
-                  _refresh();
                 },
               ),
             ]),
@@ -139,6 +167,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     required IconData icon,
     required String title,
     required String desc,
+    required bool active,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -149,7 +178,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         decoration: BoxDecoration(
             color: Colors.white.withOpacity(.1),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(.14))),
+            border: Border.all(
+                color: active
+                    ? const Color(0x997FE3B6)
+                    : Colors.white.withOpacity(.14))),
         child: Row(children: [
           Container(
             width: 42,
@@ -161,26 +193,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           const SizedBox(width: 13),
           Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title,
                   style: const TextStyle(
                       fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white)),
               const SizedBox(height: 3),
-              Text(desc,
-                  style: const TextStyle(
-                      fontSize: 11, height: 1.5, color: Color(0xFFA9BDE2))),
+              Text(active ? '$desc · Activo' : desc,
+                  style: TextStyle(
+                      fontSize: 11,
+                      height: 1.5,
+                      color: active
+                          ? const Color(0xFF7FE3B6)
+                          : const Color(0xFFA9BDE2))),
             ]),
           ),
           const SizedBox(width: 8),
-          const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFFA9BDE2)),
+          Icon(active ? Icons.check_circle_rounded : Icons.chevron_right_rounded,
+              size: 20,
+              color: active ? const Color(0xFF7FE3B6) : const Color(0xFFA9BDE2)),
         ]),
       ),
     );
   }
-}
-
-/// Solicitud del permiso de contactos (flutter_contacts).
-class DeviceContactsRequest {
-  static Future<void> request() => DeviceServices.loadContacts(force: true);
 }

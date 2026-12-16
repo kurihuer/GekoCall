@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Colores de marca (azul marino elegante).
 class GekoColors {
@@ -70,14 +69,18 @@ class Palette {
 }
 
 class AppTheme {
-  static ThemeData light() => _base(Brightness.light);
-  static ThemeData dark() => _base(Brightness.dark);
+  static final ThemeData _light = _base(Brightness.light);
+  static final ThemeData _dark = _base(Brightness.dark);
+
+  static ThemeData light() => _light;
+  static ThemeData dark() => _dark;
 
   static ThemeData _base(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final base = ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: 'Manrope',
       colorScheme: ColorScheme.fromSeed(
         seedColor: GekoColors.blue,
         brightness: brightness,
@@ -85,7 +88,6 @@ class AppTheme {
       scaffoldBackgroundColor: isDark ? Palette.dark.bg : Palette.light.bg,
     );
     return base.copyWith(
-      textTheme: GoogleFonts.manropeTextTheme(base.textTheme),
       splashFactory: InkSparkle.splashFactory,
     );
   }

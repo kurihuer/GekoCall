@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -13,38 +14,32 @@ import android.telecom.CallScreeningService
 
 /// Identificador de llamadas REAL (rol "Call screening" de Android):
 /// - identifica al llamante con la agenda del teléfono
-/// - bloquea números marcados como spam
+/// - rechaza automáticamente los números bloqueados por el usuario
 class GekoCallScreeningService : CallScreeningService() {
 
     companion object {
         private const val CHANNEL_ID = "gekocall_caller_id"
         private const val CHANNEL_NAME = "Identificador de llamadas"
-
-        // Lista de spam conocida (en producción: base de datos / API de reputación).
-        private val spamNumbers = setOf(
-            "+34655120004",
-            "+34910555901"
-        )
-
-        private fun normalize(number: String): String =
-            number.filter { it.isDigit() || it == '+' }
+        private const val PREFS = "gekocall_prefs"
     }
 
     override fun onScreenCall(callDetails: Call.Details) {
         val rawNumber = callDetails.handle?.schemeSpecificPart ?: ""
-        val number = normalize(rawNumber)
+        val number = NumberUtils.digits(rawNumber)
         if (number.isEmpty()) {
             respondToCall(callDetails, CallResponse.Builder().build())
             return
         }
-
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val incoming = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             callDetails.callDirection == Call.Details.DIRECTION_INCOMING
         } else {
             true
         }
+        val blockingEnabled = prefs.getBoolean("bloqueo", true)
+        val alertsEnabled = prefs.getBoolean("alerta", true)
 
-        if (incoming && isSpam(number)) {
+        if (incoming && blockingEnabled && isBlocked(number, prefs)) {
             respondToCall(
                 callDetails,
                 CallResponse.Builder()
@@ -54,14 +49,16 @@ class GekoCallScreeningService : CallScreeningService() {
                     .setSkipNotification(false)
                     .build()
             )
-            notifyUser("Llamada bloqueada por GekoCall", "$rawNumber · reportado como spam")
+            if (alertsEnabled) {
+                notifyUser("Llamada bloqueada por GekoCall", "$rawNumber · está en tu lista de bloqueados")
+            }
             return
         }
 
         respondToCall(callDetails, CallResponse.Builder().build())
 
-        if (incoming) {
-            val name = lookupName(number)
+        if (incoming && alertsEnabled) {
+            val name = lookupName(rawNumber)
             if (name != null) {
                 notifyUser(name, "$rawNumber · identificado por GekoCall")
             } else {
@@ -70,18 +67,9 @@ class GekoCallScreeningService : CallScreeningService() {
         }
     }
 
-    private fun isSpam(number: String): Boolean {
-        val digits = number.filter { it.isDigit() }
-        if (digits.isEmpty()) return false
-        val matches: (String) -> Boolean = { candidate ->
-            val c = candidate.filter { it.isDigit() }
-            c.isNotEmpty() && (digits == c || digits.endsWith(c.takeLast(9)))
-        }
-        if (spamNumbers.any(matches)) return true
-        // Números bloqueados por el usuario desde la app.
-        val blocked = getSharedPreferences("gekocall_prefs", MODE_PRIVATE)
-            .getStringSet("blocked", emptySet()) ?: emptySet()
-        return blocked.any(matches)
+    private fun isBlocked(number: String, prefs: SharedPreferences): Boolean {
+        val blocked = prefs.getStringSet("blocked", emptySet()) ?: emptySet()
+        return blocked.any { NumberUtils.sameNumber(number, it) }
     }
 
     private fun lookupName(number: String): String? {
@@ -109,6 +97,12 @@ class GekoCallScreeningService : CallScreeningService() {
     }
 
     private fun notifyUser(title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         val manager = getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -125,6 +119,7 @@ class GekoCallScreeningService : CallScreeningService() {
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle(title)
             .setContentText(text)
+            .setCategory(Notification.CATEGORY_CALL)
             .setAutoCancel(true)
             .build()
         manager.notify((title + text).hashCode(), notification)

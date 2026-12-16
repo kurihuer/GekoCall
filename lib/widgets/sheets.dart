@@ -112,13 +112,18 @@ Future<void> showDeviceContactSheet(BuildContext context, DeviceContact c) {
               onTap: () async {
             Navigator.pop(context);
             final ok = await DeviceServices.blockNumber(c.firstPhone);
-            if (context.mounted) {
-              gekoSnack(
-                  context,
-                  ok
-                      ? '⛔ ${c.name} bloqueado — sus llamadas serán rechazadas'
-                      : 'No se pudo bloquear el número');
+            if (!context.mounted) return;
+            if (!ok) {
+              gekoSnack(context, 'No se pudo bloquear el número');
+              return;
             }
+            final screening = await DeviceServices.hasCallScreeningRole();
+            if (!context.mounted) return;
+            gekoSnack(
+                context,
+                screening
+                    ? '⛔ ${c.name} bloqueado — sus llamadas serán rechazadas'
+                    : '⛔ ${c.name} bloqueado. Activa el Identificador de llamadas en Ajustes para rechazar sus llamadas.');
           }),
         ]),
         const SizedBox(height: 8),
@@ -230,6 +235,17 @@ class DialerScreen extends StatefulWidget {
 class _DialerScreenState extends State<DialerScreen> {
   String dial = '';
 
+  @override
+  void initState() {
+    super.initState();
+    DeviceServices.hasContactsPermission().then((granted) {
+      if (!granted) return;
+      DeviceServices.loadContacts().then((_) {
+        if (mounted) setState(() {});
+      });
+    });
+  }
+
   DeviceContact? get match {
     final digits = dial.replaceAll(RegExp(r'\D'), '');
     if (digits.length < 2) return null;
@@ -329,6 +345,9 @@ class _DialerScreenState extends State<DialerScreen> {
                 ])
                   GestureDetector(
                     onTap: () => setState(() => dial += k[0]),
+                    onLongPress: k[0] == '0'
+                        ? () => setState(() => dial += '+')
+                        : null,
                     child: Container(
                       decoration: BoxDecoration(
                           color: Colors.white.withOpacity(.1),

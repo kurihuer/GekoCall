@@ -7,28 +7,57 @@ import '../widgets/sheets.dart';
 
 /// Directorio REAL del teléfono.
 class ContactosScreen extends StatefulWidget {
-  const ContactosScreen({super.key});
+  final bool active;
+  const ContactosScreen({super.key, this.active = false});
 
   @override
   State<ContactosScreen> createState() => _ContactosScreenState();
 }
 
-class _ContactosScreenState extends State<ContactosScreen> {
+class _ContactosScreenState extends State<ContactosScreen>
+    with WidgetsBindingObserver {
   String query = '';
   bool loading = true;
+  bool hasPermission = false;
   List<DeviceContact> real = [];
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    _load(ask: widget.active);
   }
 
-  Future<void> _load({bool force = false}) async {
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant ContactosScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _load(force: true, ask: !hasPermission);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.active) {
+      _load(force: true, ask: false);
+    }
+  }
+
+  Future<void> _load({bool force = false, bool ask = false}) async {
+    if (!mounted) return;
     setState(() => loading = true);
-    final contacts = await DeviceServices.loadContacts(force: force);
+    final contacts = await DeviceServices.loadContacts(
+        force: force, requestPermission: ask);
+    final granted = await DeviceServices.hasContactsPermission();
     if (!mounted) return;
     setState(() {
+      hasPermission = granted || contacts.isNotEmpty;
       real = contacts;
       loading = false;
     });
@@ -38,13 +67,14 @@ class _ContactosScreenState extends State<ContactosScreen> {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final q = query.toLowerCase().trim();
+    final digits = q.replaceAll(RegExp(r'\D'), '');
     final list = real
         .where((c) =>
             q.isEmpty ||
             c.name.toLowerCase().contains(q) ||
-            c.phones.any((ph) => ph
-                .replaceAll(RegExp(r'\D'), '')
-                .contains(q.replaceAll(RegExp(r'\D'), ''))))
+            (digits.isNotEmpty &&
+                c.phones.any((ph) =>
+                    ph.replaceAll(RegExp(r'\D'), '').contains(digits))))
         .toList();
     final groups = <String, List<DeviceContact>>{};
     for (final c in list) {
@@ -70,7 +100,7 @@ class _ContactosScreenState extends State<ContactosScreen> {
           GestureDetector(
             onTap: () {
               
-              _load(force: true);
+              _load(force: true, ask: true);
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -130,7 +160,9 @@ class _ContactosScreenState extends State<ContactosScreen> {
                         color: GekoColors.blue, strokeWidth: 2.5)),
               )
             : real.isEmpty
-                ? _permissionCard(context, p)
+                ? (hasPermission
+                    ? _emptyCard(context, p)
+                    : _permissionCard(context, p))
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(15, 16, 15, 30),
                     children: [
@@ -190,13 +222,51 @@ class _ContactosScreenState extends State<ContactosScreen> {
                 style: TextStyle(fontSize: 11.5, height: 1.6, color: p.muted)),
             const SizedBox(height: 15),
             GestureDetector(
-              onTap: () => _load(force: true),
+              onTap: () => _load(force: true, ask: true),
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 decoration: BoxDecoration(
                     color: GekoColors.navy, borderRadius: BorderRadius.circular(14)),
                 child: const Text('Permitir acceso a contactos',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _emptyCard(BuildContext context, Palette p) {
+    return ListView(padding: const EdgeInsets.fromLTRB(15, 16, 15, 30), children: [
+      card(
+        context,
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 8),
+          child: Column(children: [
+            Icon(Icons.contacts_rounded, size: 40, color: p.muted),
+            const SizedBox(height: 12),
+            Text('Tu agenda está vacía',
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: p.ink)),
+            const SizedBox(height: 6),
+            Text(
+                'Añade contactos con número en tu teléfono y pulsa Actualizar.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11.5, height: 1.6, color: p.muted)),
+            const SizedBox(height: 15),
+            GestureDetector(
+              onTap: () => _load(force: true, ask: true),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                decoration: BoxDecoration(
+                    color: GekoColors.navy, borderRadius: BorderRadius.circular(14)),
+                child: const Text('Actualizar agenda',
                     style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,

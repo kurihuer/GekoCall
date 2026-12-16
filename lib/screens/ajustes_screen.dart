@@ -8,24 +8,91 @@ import '../widgets/common.dart';
 /// Ajustes reales: permisos del sistema, funciones nativas y apariencia.
 class AjustesScreen extends StatefulWidget {
   final ValueChanged<String> onOpenApp;
-  const AjustesScreen({super.key, required this.onOpenApp});
+  final bool active;
+  const AjustesScreen({
+    super.key,
+    required this.onOpenApp,
+    this.active = false,
+  });
 
   @override
   State<AjustesScreen> createState() => _AjustesScreenState();
 }
 
-class _AjustesScreenState extends State<AjustesScreen> {
+class _AjustesScreenState extends State<AjustesScreen>
+    with WidgetsBindingObserver {
   List<String> blocked = [];
+  bool _reloading = false;
+
+  final Map<String, bool> status = {
+    'contacts': false,
+    'calllog': false,
+    'screening': false,
+    'notifications': false,
+  };
+
+  final Map<String, bool> toggles = {
+    'bloqueo': true,
+    'alerta': true,
+    'incognito': true,
+    'capturas': false,
+  };
 
   @override
   void initState() {
     super.initState();
-    _loadBlocked();
+    WidgetsBinding.instance.addObserver(this);
+    _reload();
   }
 
-  Future<void> _loadBlocked() async {
-    final list = await DeviceServices.blockedNumbers();
-    if (mounted) setState(() => blocked = list);
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant AjustesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _reload();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.active) _reload();
+  }
+
+  Future<void> _reload() async {
+    if (_reloading) return;
+    _reloading = true;
+    try {
+      final blockedList = await DeviceServices.blockedNumbers();
+      final contactsOk = await DeviceServices.hasContactsPermission();
+      final callLogOk = await DeviceServices.hasCallLogPermission();
+      final screeningOk = await DeviceServices.hasCallScreeningRole();
+      final notificationsOk = await DeviceServices.hasNotificationAccess();
+      final bloqueo =
+          await DeviceServices.getBoolSetting('bloqueo', defaultValue: true);
+      final alerta =
+          await DeviceServices.getBoolSetting('alerta', defaultValue: true);
+      final incognito = await DeviceServices.getBoolSetting('incognito',
+          defaultValue: true);
+      final capturas = await DeviceServices.getBoolSetting('capturas');
+      if (!mounted) return;
+      setState(() {
+        blocked = blockedList;
+        status['contacts'] = contactsOk;
+        status['calllog'] = callLogOk;
+        status['screening'] = screeningOk;
+        status['notifications'] = notificationsOk;
+        toggles['bloqueo'] = bloqueo;
+        toggles['alerta'] = alerta;
+        toggles['incognito'] = incognito;
+        toggles['capturas'] = capturas;
+      });
+    } finally {
+      _reloading = false;
+    }
   }
 
   Future<void> _askBlockNumber(BuildContext context) async {
@@ -39,7 +106,8 @@ class _AjustesScreenState extends State<AjustesScreen> {
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(hintText: '+34 600 000 000'),
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '+52 55 0000 0000'),
         ),
         actions: [
           TextButton(
@@ -49,9 +117,17 @@ class _AjustesScreenState extends State<AjustesScreen> {
             onPressed: () async {
               final n = controller.text.trim();
               Navigator.pop(ctx);
-              if (n.isNotEmpty) {
-                await DeviceServices.blockNumber(n);
-                _loadBlocked();
+              if (n.isEmpty) return;
+              final ok = await DeviceServices.blockNumber(n);
+              await _reload();
+              if (!mounted) return;
+              if (!ok) {
+                gekoSnack(context, 'Escribe un número válido');
+              } else if (!status['screening']!) {
+                gekoSnack(context,
+                    'Número bloqueado. Activa el Identificador de llamadas para rechazar sus llamadas.');
+              } else {
+                gekoSnack(context, 'Número bloqueado');
               }
             },
             child: const Text('Bloquear'),
@@ -59,6 +135,57 @@ class _AjustesScreenState extends State<AjustesScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _unblock(String number) async {
+    await DeviceServices.unblockNumber(number);
+    await _reload();
+    if (mounted) gekoSnack(context, 'Número desbloqueado');
+  }
+
+  Future<void> _setToggle(String key, bool value) async {
+    setState(() => toggles[key] = value);
+    await DeviceServices.setBoolSetting(key, value);
+    if (key == 'capturas') {
+      await DeviceServices.setSecureScreen(value);
+      if (mounted) {
+        gekoSnack(
+            context,
+            value
+                ? 'Capturas de pantalla bloqueadas en GekoCall'
+                : 'Capturas de pantalla permitidas');
+      }
+    }
+    if (key == 'alerta' && value) {
+      await DeviceServices.requestNotificationPermission();
+    }
+  }
+
+  Future<void> _activate(String key) async {
+    switch (key) {
+      case 'contacts':
+        final ok = await DeviceServices.requestContactsPermission();
+        await _reload();
+        if (!ok && mounted) gekoSnack(context, 'Permiso de contactos no concedido');
+        break;
+      case 'calllog':
+        final ok = await DeviceServices.requestCallLogPermission();
+        await _reload();
+        if (mounted) {
+          gekoSnack(
+              context, ok ? '✓ Permiso concedido' : 'Permiso no concedido');
+        }
+        break;
+      case 'screening':
+        await DeviceServices.openCallScreeningSettings();
+        if (toggles['alerta'] == true) {
+          await DeviceServices.requestNotificationPermission();
+        }
+        break;
+      case 'notifications':
+        await DeviceServices.openNotificationSettings();
+        break;
+    }
   }
 
   Widget _blockedSection(BuildContext context) {
@@ -74,11 +201,13 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 style: TextStyle(fontSize: 11.2, height: 1.55, color: p.muted)),
           )
         else
-          for (final n in blocked)
+          for (var i = 0; i < blocked.length; i++)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 11),
               decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: p.line))),
+                  border: i < blocked.length - 1
+                      ? Border(bottom: BorderSide(color: p.line))
+                      : null),
               child: Row(children: [
                 Container(
                   width: 34,
@@ -90,17 +219,14 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 ),
                 const SizedBox(width: 11),
                 Expanded(
-                  child: Text(n,
+                  child: Text(blocked[i],
                       style: TextStyle(
                           fontSize: 12.8,
                           fontWeight: FontWeight.w700,
                           color: p.ink)),
                 ),
                 GestureDetector(
-                  onTap: () async {
-                    await DeviceServices.unblockNumber(n);
-                    _loadBlocked();
-                  },
+                  onTap: () => _unblock(blocked[i]),
                   child: pill('DESBLOQUEAR', p.greenSoft, GekoColors.green),
                 ),
               ]),
@@ -121,15 +247,6 @@ class _AjustesScreenState extends State<AjustesScreen> {
       ])),
     ]);
   }
-
-  final Map<String, bool> toggles = {
-    'bloqueo': true,
-    'alerta': true,
-    'incognito': true,
-    'ocultar': false,
-    'capturas': false,
-    'grabacion': false,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -191,43 +308,38 @@ class _AjustesScreenState extends State<AjustesScreen> {
           sectionTitle('ACTIVAR FUNCIONES DEL SISTEMA'),
           _card(Column(children: [
             _row(context,
+                icon: Icons.contacts_rounded,
+                bg: p.blueSoft,
+                fg: GekoColors.blue,
+                title: 'Contactos',
+                sub: 'Ver tu directorio real y llamar con un toque',
+                trailing: _statusBtn(status['contacts']!, 'Permitir',
+                    () => _activate('contacts'))),
+            _row(context,
                 icon: Icons.phone_in_talk_rounded,
                 bg: p.greenSoft,
                 fg: GekoColors.green,
                 title: 'Identificador de llamadas',
-                sub: 'Quién llama y bloqueo de spam — actívalo como app de identificación de Android',
-                trailing: _pillBtn('Activar', () async {
-                  final ok = await DeviceServices.openCallScreeningSettings();
-                  if (!ok && mounted) {
-                    gekoSnack(context, 'No se pudo abrir la configuración');
-                  }
-                })),
+                sub: 'Quién llama y bloqueo de números — actívalo como app de identificación de Android',
+                trailing: _statusBtn(status['screening']!, 'Activar',
+                    () => _activate('screening'))),
             _row(context,
                 icon: Icons.visibility_off_rounded,
                 bg: p.blueSoft,
                 fg: GekoColors.blue,
                 title: 'Modo incógnito real',
                 sub: 'Lee mensajes sin abrir las apps — activa el acceso a notificaciones',
-                trailing: _pillBtn('Activar', () async {
-                  final ok = await DeviceServices.openNotificationSettings();
-                  if (!ok && mounted) {
-                    gekoSnack(context, 'No se pudo abrir la configuración');
-                  }
-                })),
+                trailing: _statusBtn(status['notifications']!, 'Activar',
+                    () => _activate('notifications'))),
             _row(context,
                 icon: Icons.history_rounded,
                 bg: p.goldSoft,
                 fg: const Color(0xFF8A6A22),
                 title: 'Historial de llamadas',
                 sub: 'Permiso para ver tus llamadas reales en Recientes',
-                trailing: _pillBtn('Permitir', () async {
-                  final ok = await DeviceServices.requestCallLogPermission();
-                  if (!ok && mounted) {
-                    gekoSnack(context, 'Permiso no concedido');
-                  } else if (mounted) {
-                    gekoSnack(context, '✓ Permiso concedido');
-                  }
-                }), last: true),
+                trailing: _statusBtn(
+                    status['calllog']!, 'Permitir', () => _activate('calllog')),
+                last: true),
           ])),
 
           _blockedSection(context),
@@ -238,23 +350,17 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 icon: Icons.block_rounded,
                 bg: p.redSoft,
                 fg: GekoColors.red,
-                title: 'Bloqueo inteligente de spam',
-                sub: 'Rechaza números reportados automáticamente',
+                title: 'Bloqueo de números bloqueados',
+                sub: 'Rechaza automáticamente las llamadas de tu lista',
                 trailing: _sw('bloqueo')),
             _row(context,
                 icon: Icons.warning_amber_rounded,
                 bg: p.goldSoft,
                 fg: const Color(0xFF8A6A22),
-                title: 'Alerta de riesgo en tiempo real',
-                sub: 'Aviso si el número entrante tiene reportes',
-                trailing: _sw('alerta')),
-            _row(context,
-                icon: Icons.fiber_manual_record_rounded,
-                bg: p.blueSoft,
-                fg: GekoColors.blue,
-                title: 'Grabación de llamadas',
-                sub: 'Guarda llamadas importantes con un toque (próximamente)',
-                trailing: _sw('grabacion'), last: true),
+                title: 'Aviso de llamadas entrantes',
+                sub: 'Muestra una notificación con el nombre de quien llama',
+                trailing: _sw('alerta'),
+                last: true),
           ])),
 
           sectionTitle('PRIVACIDAD'),
@@ -263,23 +369,17 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 icon: Icons.visibility_off_rounded,
                 bg: p.greenSoft,
                 fg: GekoColors.green,
-                title: 'Modo incógnito por defecto',
-                sub: 'Los mensajes se leen sin abrir las apps',
+                title: 'Captura de mensajes incógnito',
+                sub: 'Guarda los mensajes entrantes sin abrir las apps',
                 trailing: _sw('incognito')),
-            _row(context,
-                icon: Icons.remove_red_eye_rounded,
-                bg: p.card,
-                fg: p.muted,
-                title: 'Ocultar mi número en búsquedas',
-                sub: 'Que nadie encuentre tu ficha pública',
-                trailing: _sw('ocultar')),
             _row(context,
                 icon: Icons.lock_outline_rounded,
                 bg: p.card,
                 fg: p.muted,
                 title: 'Bloquear capturas de pantalla',
-                sub: 'Protege conversaciones y fichas',
-                trailing: _sw('capturas'), last: true),
+                sub: 'Impide capturas dentro de GekoCall',
+                trailing: _sw('capturas'),
+                last: true),
           ])),
 
           sectionTitle('APARIENCIA'),
@@ -291,26 +391,25 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 ['Negro Ónix', true],
               ])
                 GestureDetector(
-                  onTap: () {
-                    darkMode.value = th[1] as bool;
-                    gekoSnack(context, 'Tema “${th[0]}” aplicado');
+                  onTap: () async {
+                    final value = th[1] as bool;
+                    darkMode.value = value;
+                    await DeviceServices.setBoolSetting('dark_mode', value);
+                    if (context.mounted) {
+                      gekoSnack(context, 'Tema “${th[0]}” aplicado');
+                    }
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 15, vertical: 9),
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
                     decoration: BoxDecoration(
-                        color: isDark == (th[1] as bool)
-                            ? GekoColors.blue
-                            : p.card,
+                        color: isDark == (th[1] as bool) ? GekoColors.blue : p.card,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: p.line)),
                     child: Text(th[0] as String,
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: isDark == (th[1] as bool)
-                                ? Colors.white
-                                : p.muted)),
+                            color: isDark == (th[1] as bool) ? Colors.white : p.muted)),
                   ),
                 ),
             ]),
@@ -328,17 +427,15 @@ class _AjustesScreenState extends State<AjustesScreen> {
                 const Icon(Icons.auto_awesome_rounded,
                     size: 15, color: Color(0xFF8A6A22)),
                 const SizedBox(width: 8),
-                Text('Roadmap',
+                Text('Funciones y próximos pasos',
                     style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: p.ink)),
+                        fontSize: 13, fontWeight: FontWeight.w800, color: p.ink)),
               ]),
               const SizedBox(height: 10),
               for (final f in const [
                 ['check', 'Llamadas, SMS, WhatsApp y contactos reales'],
                 ['check', 'Historial real de llamadas'],
-                ['check', 'Identificador de llamadas y bloqueo de spam'],
+                ['check', 'Identificador de llamadas y bloqueo de números'],
                 ['check', 'Modo incógnito: leer sin abrir las apps'],
                 ['clock', 'Multi-cuenta (hasta 4 por app)'],
                 ['clock', 'Grabación de llamadas'],
@@ -349,14 +446,12 @@ class _AjustesScreenState extends State<AjustesScreen> {
                   child: Row(children: [
                     Icon(glyph(f[0]),
                         size: 13,
-                        color: f[0] == 'check'
-                            ? GekoColors.green
-                            : p.muted),
+                        color: f[0] == 'check' ? GekoColors.green : p.muted),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(f[1],
-                          style: TextStyle(
-                              fontSize: 11.2, height: 1.5, color: p.muted)),
+                          style:
+                              TextStyle(fontSize: 11.2, height: 1.5, color: p.muted)),
                     ),
                   ]),
                 ),
@@ -364,7 +459,7 @@ class _AjustesScreenState extends State<AjustesScreen> {
           ),
           const SizedBox(height: 16),
           Center(
-            child: Text('GekoCall v2.0 · 100% real',
+            child: Text('GekoCall v2.3 · funciones reales',
                 style: TextStyle(fontSize: 11, color: p.muted)),
           ),
         ]),
@@ -427,21 +522,32 @@ class _AjustesScreenState extends State<AjustesScreen> {
       child: Switch(
         value: toggles[key] ?? true,
         activeColor: GekoColors.green,
-        onChanged: (v) => setState(() => toggles[key] = v),
+        onChanged: (v) => _setToggle(key, v),
       ),
     );
   }
 
-  Widget _pillBtn(String label, VoidCallback onTap) {
+  Widget _statusBtn(bool active, String label, VoidCallback onTap) {
+    final p = Palette.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
-            color: GekoColors.navy, borderRadius: BorderRadius.circular(11)),
-        child: Text(label,
-            style: const TextStyle(
-                fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+            color: active ? p.greenSoft : GekoColors.navy,
+            borderRadius: BorderRadius.circular(11),
+            border: active ? Border.all(color: const Color(0xFFB8E6D1)) : null),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (active) ...[
+            const Icon(Icons.check_rounded, size: 12, color: GekoColors.green),
+            const SizedBox(width: 3),
+          ],
+          Text(active ? 'Activo' : label,
+              style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: active ? GekoColors.green : Colors.white)),
+        ]),
       ),
     );
   }
@@ -474,7 +580,7 @@ class _GrayBadge extends StatelessWidget {
       decoration: BoxDecoration(
           color: Colors.white.withOpacity(.14),
           borderRadius: BorderRadius.circular(8)),
-      child: const Text('v2.0',
+      child: const Text('v2.3',
           style: TextStyle(
               fontSize: 9.5,
               fontWeight: FontWeight.w800,

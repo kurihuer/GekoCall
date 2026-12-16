@@ -8,30 +8,83 @@ import '../widgets/common.dart';
 /// bandeja de mensajes capturados por notificación, sin abrir las apps.
 class IncognitoScreen extends StatefulWidget {
   final String? openApp;
-  const IncognitoScreen({super.key, this.openApp});
+  final bool active;
+  const IncognitoScreen({super.key, this.openApp, this.active = false});
 
   @override
   State<IncognitoScreen> createState() => _IncognitoScreenState();
 }
 
-class _IncognitoScreenState extends State<IncognitoScreen> {
+class _IncognitoScreenState extends State<IncognitoScreen>
+    with WidgetsBindingObserver {
   bool ghost = true;
+  bool hasAccess = false;
   List<Map<String, dynamic>> captured = [];
   bool loading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadCaptured();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
   }
 
-  Future<void> _loadCaptured() async {
-    setState(() => loading = true);
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant IncognitoScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.active) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    final access = await DeviceServices.hasNotificationAccess();
+    final enabled =
+        await DeviceServices.getBoolSetting('incognito', defaultValue: true);
     final list = await DeviceServices.capturedNotifications();
     if (!mounted) return;
     setState(() {
+      hasAccess = access;
+      ghost = enabled;
       captured = list;
       loading = false;
+    });
+  }
+
+  Future<void> _toggleGhost() async {
+    final next = !ghost;
+    setState(() => ghost = next);
+    await DeviceServices.setBoolSetting('incognito', next);
+    if (!mounted) return;
+    gekoSnack(
+        context,
+        next
+            ? 'Modo Fantasma activado: se guardarán los mensajes nuevos'
+            : 'Modo Fantasma en pausa: no se guardarán mensajes nuevos');
+  }
+
+  Future<void> _clearAll() async {
+    await DeviceServices.clearCapturedNotifications();
+    if (!mounted) return;
+    setState(() => captured = []);
+    gekoSnack(context, 'Bandeja incógnito vaciada');
+  }
+
+  Future<void> _removeOne(String id) async {
+    await DeviceServices.removeCapturedNotification(id);
+    if (!mounted) return;
+    setState(() {
+      captured = captured.where((e) => '${e['id']}' != id).toList();
     });
   }
 
@@ -45,33 +98,22 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
         return Column(children: [
           screenHeader(children: [
             Row(children: [
-              const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Modo Incógnito',
-                    style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white)),
-                Text('Lee sin abrir las apps · sin “visto” · sin “en línea”',
-                    style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFFA9BDE2))),
-              ]),
+              const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Modo Incógnito',
+                        style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white)),
+                    Text('Lee sin abrir las apps · sin “visto” · sin “en línea”',
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFA9BDE2))),
+                  ]),
               const Spacer(),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                decoration: BoxDecoration(
-                    color: const Color(0x291FA971),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(color: const Color(0x597FE3B6))),
-                child: const Text('● FANTASMA',
-                    style: TextStyle(
-                        fontSize: 10.5,
-                        letterSpacing: .8,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF7FE3B6))),
-              ),
+              _statusPill(),
             ]),
           ]),
           Expanded(
@@ -113,7 +155,7 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                                         color: Colors.white)),
                                 SizedBox(height: 4),
                                 Text(
-                                    'GekoCall captura los mensajes de WhatsApp, Telegram, Messenger e Instagram desde las notificaciones y los guarda aquí. Tú los lees sin abrir las apps: nadie verá el visto azul.',
+                                    'GekoCall captura los mensajes de WhatsApp, Telegram, Messenger, Instagram y Signal desde las notificaciones y los guarda aquí. Tú los lees sin abrir las apps: nadie verá el visto azul.',
                                     style: TextStyle(
                                         fontSize: 11.3,
                                         height: 1.55,
@@ -123,21 +165,14 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                         ),
                         const SizedBox(width: 8),
                         GestureDetector(
-                          onTap: () {
-                            setState(() => ghost = !ghost);
-                            gekoSnack(
-                                ctx,
-                                ghost
-                                    ? 'Modo Fantasma activado'
-                                    : 'Modo Fantasma desactivado');
-                          },
+                          onTap: _toggleGhost,
                           child: _switch(ghost),
                         ),
                       ]),
                       const SizedBox(height: 15),
                       Row(children: [
                         _stat('${captured.length}', 'MENSAJES CAPTURADOS'),
-                        _stat('${_appsSeen()}', 'APPS VIGILADAS'),
+                        _stat('${_appsSeen()}', 'APPS CON MENSAJES'),
                         _stat('0', 'VISTOS ENVIADOS'),
                       ]),
                     ]),
@@ -160,83 +195,142 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                                   fontWeight: FontWeight.w800,
                                   color: p.ink)),
                         ),
+                        if (captured.isNotEmpty)
+                          GestureDetector(
+                            onTap: _clearAll,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: Text('Vaciar',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.muted)),
+                            ),
+                          ),
                         GestureDetector(
-                          onTap: _loadCaptured,
+                          onTap: _refresh,
                           child:
-                              Icon(Icons.refresh_rounded, size: 15, color: p.muted),
+                              Icon(Icons.refresh_rounded, size: 16, color: p.muted),
                         ),
                       ]),
                       const SizedBox(height: 8),
                       if (loading)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 18),
                           child: Center(
                               child: CircularProgressIndicator(
-                                  color: const Color(0xFF7FE3B6),
+                                  color: Color(0xFF7FE3B6),
                                   strokeWidth: 2)),
+                        )
+                      else if (!hasAccess)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                              'Falta activar el acceso a notificaciones. Pulsa el botón de abajo, activa “GekoCall Incógnito” en la lista y vuelve aquí.',
+                              style: TextStyle(
+                                  fontSize: 11.2, height: 1.65, color: p.muted)),
                         )
                       else if (captured.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Text(
-                              'Todavía no hay mensajes capturados. Pulsa el botón de abajo, activa “GekoCall Incógnito” y a partir de ese momento cada mensaje que te llegue aparecerá aquí — leído por ti, sin que nadie lo sepa.',
+                              'Todavía no hay mensajes capturados. A partir de ahora, cada mensaje que te llegue aparecerá aquí — leído por ti, sin que nadie lo sepa.',
                               style: TextStyle(
                                   fontSize: 11.2, height: 1.65, color: p.muted)),
                         )
                       else
-                        for (final item in captured.take(10))
+                        for (final item in captured)
                           Container(
                             padding: const EdgeInsets.symmetric(vertical: 9),
                             decoration: BoxDecoration(
                                 border: Border(
                                     bottom: BorderSide(color: p.line))),
-                            child: Column(
+                            child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(children: [
-                                    pill('${item['app']}',
-                                        const Color(0xFF132B21),
-                                        const Color(0xFF7FE3B6)),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text('${item['title']}',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                              fontSize: 11.8,
-                                              fontWeight: FontWeight.w800,
-                                              color: p.ink)),
+                                  Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(children: [
+                                            pill('${item['app']}',
+                                                const Color(0xFF132B21),
+                                                const Color(0xFF7FE3B6)),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text('${item['title']}',
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                      fontSize: 11.8,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: p.ink)),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                                _fmtWhen(
+                                                    (item['time'] as num?)
+                                                        ?.toInt()),
+                                                style: TextStyle(
+                                                    fontSize: 9.8,
+                                                    color: p.muted)),
+                                          ]),
+                                          const SizedBox(height: 4),
+                                          Text('${item['text']}',
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  fontSize: 11.2,
+                                                  height: 1.5,
+                                                  color: p.muted)),
+                                        ]),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () => _removeOne('${item['id']}'),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                          left: 8, top: 2),
+                                      child: Icon(Icons.close_rounded,
+                                          size: 15, color: p.muted),
                                     ),
-                                  ]),
-                                  const SizedBox(height: 4),
-                                  Text('${item['text']}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 11.2,
-                                          height: 1.5,
-                                          color: p.muted)),
+                                  ),
                                 ]),
                           ),
+                      if (!ghost)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                              'Modo Fantasma en pausa: los mensajes nuevos no se guardarán hasta que lo actives.',
+                              style: TextStyle(
+                                  fontSize: 10.8, color: p.muted)),
+                        ),
                       const SizedBox(height: 12),
                       GestureDetector(
                         onTap: () async {
                           await DeviceServices.openNotificationSettings();
-                          gekoSnack(ctx,
-                              'Activa “GekoCall Incógnito” en la lista y vuelve aquí');
-                          _loadCaptured();
                         },
                         child: Container(
                           height: 42,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                              color: GekoColors.blue,
-                              borderRadius: BorderRadius.circular(13)),
-                          child: const Text(
-                              'Activar acceso a notificaciones',
+                              color: hasAccess
+                                  ? const Color(0xFF132B21)
+                                  : GekoColors.blue,
+                              borderRadius: BorderRadius.circular(13),
+                              border: hasAccess
+                                  ? Border.all(color: const Color(0xFF2B5A45))
+                                  : null),
+                          child: Text(
+                              hasAccess
+                                  ? '✓ Acceso a notificaciones activo (gestionar)'
+                                  : 'Activar acceso a notificaciones',
                               style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.white)),
+                                  color: hasAccess
+                                      ? const Color(0xFF7FE3B6)
+                                      : Colors.white)),
                         ),
                       ),
                     ]),
@@ -276,25 +370,6 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
                                   color: const Color(0xFFA9BDE2))),
                         ]),
                   ),
-
-                  const SizedBox(height: 13),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                        color: p.card,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: p.line)),
-                    child: Row(children: [
-                      Icon(Icons.people_alt_rounded, size: 18, color: p.muted),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                            'Multi-cuenta (hasta 4 cuentas por app) llega en la próxima versión.',
-                            style: TextStyle(
-                                fontSize: 11.2, height: 1.5, color: p.muted)),
-                      ),
-                    ]),
-                  ),
                 ]),
           ),
         ]);
@@ -302,9 +377,48 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
     );
   }
 
+  Widget _statusPill() {
+    final active = hasAccess && ghost;
+    final label = !hasAccess
+        ? '● SIN ACCESO'
+        : (ghost ? '● FANTASMA' : '● EN PAUSA');
+    final bg = active ? const Color(0x291FA971) : const Color(0x29D8B26A);
+    final border = active ? const Color(0x597FE3B6) : const Color(0x59D8B26A);
+    final fg = active ? const Color(0xFF7FE3B6) : const Color(0xFFE7C988);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: border)),
+      child: Text(label,
+          style: TextStyle(
+              fontSize: 10.5,
+              letterSpacing: .8,
+              fontWeight: FontWeight.w800,
+              color: fg)),
+    );
+  }
+
   int _appsSeen() {
-    final apps = captured.map((e) => '${e['app']}').toSet();
-    return apps.isEmpty ? 4 : apps.length;
+    final apps = captured
+        .map((e) => '${e['app']}')
+        .where((a) => a.isNotEmpty)
+        .toSet();
+    return apps.length;
+  }
+
+  String _fmtWhen(int? ms) {
+    if (ms == null || ms <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(d.year, d.month, d.day);
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    if (day == today) return 'Hoy $hh:$mm';
+    if (day == today.subtract(const Duration(days: 1))) return 'Ayer $hh:$mm';
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} $hh:$mm';
   }
 
   Widget _switch(bool on) {
@@ -320,8 +434,8 @@ class _IncognitoScreenState extends State<IncognitoScreen> {
           width: 24,
           height: 24,
           margin: const EdgeInsets.all(3),
-          decoration: const BoxDecoration(
-              color: Colors.white, shape: BoxShape.circle),
+          decoration:
+              const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
         ),
       ),
     );

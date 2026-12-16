@@ -2,9 +2,13 @@
 .dart_tool/
 .packages
 build/
+.gradle/
 .flutter-plugins
 .flutter-plugins-dependencies
 .metadata
+android/local.properties
+android/.gradle/
+android/.kotlin/
 
 # IDEs
 .idea/

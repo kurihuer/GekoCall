@@ -7,13 +7,15 @@ import '../widgets/sheets.dart';
 
 /// Buscador REAL: tu directorio + búsqueda en redes sociales.
 class BuscarScreen extends StatefulWidget {
-  const BuscarScreen({super.key});
+  final bool active;
+  const BuscarScreen({super.key, this.active = false});
 
   @override
   State<BuscarScreen> createState() => _BuscarScreenState();
 }
 
-class _BuscarScreenState extends State<BuscarScreen> {
+class _BuscarScreenState extends State<BuscarScreen>
+    with WidgetsBindingObserver {
   final controller = TextEditingController();
   String query = '';
   List<DeviceContact> dir = [];
@@ -21,14 +23,35 @@ class _BuscarScreenState extends State<BuscarScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     controller.addListener(() => setState(() => query = controller.text));
-    DeviceServices.loadContacts().then((l) {
-      if (mounted) setState(() => dir = l);
-    });
+    _loadDir(ask: widget.active);
+  }
+
+  Future<void> _loadDir({bool force = false, bool ask = false}) async {
+    final l = await DeviceServices.loadContacts(
+        force: force, requestPermission: ask);
+    if (mounted) setState(() => dir = l);
+  }
+
+  @override
+  void didUpdateWidget(covariant BuscarScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _loadDir(force: true, ask: DeviceServices.contactsCache.isEmpty);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.active) {
+      _loadDir(force: true, ask: false);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     controller.dispose();
     super.dispose();
   }
@@ -148,7 +171,8 @@ class _BuscarScreenState extends State<BuscarScreen> {
     final p = Palette.of(context);
     final q = query.toLowerCase().trim();
     final digits = q.replaceAll(RegExp(r'\D'), '');
-    final isNumber = digits.length >= 3;
+    final isNumber =
+        digits.length >= 3 && !RegExp(r'[a-záéíóúüñ]').hasMatch(q);
     final matches = dir
         .where((c) =>
             c.name.toLowerCase().contains(q) ||
@@ -165,13 +189,28 @@ class _BuscarScreenState extends State<BuscarScreen> {
           Row(children: [
             Expanded(
                 child: _quickAction(context, Icons.phone_rounded, 'Llamar',
-                    GekoColors.green, () => DeviceServices.callNumber(query))),
+                    GekoColors.green, () async {
+                  final ok = await DeviceServices.callNumber(query.trim());
+                  if (!ok && context.mounted) {
+                    gekoSnack(context, 'No se pudo abrir el teléfono');
+                  }
+                })),
             Expanded(
                 child: _quickAction(context, Icons.sms_rounded, 'SMS',
-                    GekoColors.blue, () => DeviceServices.sendSms(query))),
+                    GekoColors.blue, () async {
+                  final ok = await DeviceServices.sendSms(query.trim());
+                  if (!ok && context.mounted) {
+                    gekoSnack(context, 'No se pudo abrir los mensajes');
+                  }
+                })),
             Expanded(
                 child: _quickAction(context, Icons.chat_bubble_rounded, 'WhatsApp',
-                    const Color(0xFF25D366), () => DeviceServices.openWhatsApp(query))),
+                    const Color(0xFF25D366), () async {
+                  final ok = await DeviceServices.openWhatsApp(query.trim());
+                  if (!ok && context.mounted) {
+                    gekoSnack(context, 'WhatsApp no está instalado');
+                  }
+                })),
           ]),
         ),
       ],

@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Contacto real del teléfono (mínimo, sin dependencias cruzadas).
@@ -38,30 +37,48 @@ class DeviceContact {
 class DeviceServices {
   static const _channel = MethodChannel('gekocall/device');
   static List<DeviceContact>? _cache;
+  static Future<List<DeviceContact>>? _pending;
 
   /// Contactos ya cargados (para búsquedas instantáneas, p.ej. el teclado).
   static List<DeviceContact> get contactsCache => _cache ?? [];
 
-  /* ---------- puente nativo: identificador de llamadas e incógnito ---------- */
+  static Future<bool> _invokeBool(String method,
+      [Map<String, dynamic>? args]) async {
+    try {
+      return await _channel.invokeMethod<bool>(method, args) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* ---------- estado de permisos del sistema ---------- */
+
+  static Future<bool> hasCallScreeningRole() =>
+      _invokeBool('hasCallScreeningRole');
+
+  static Future<bool> hasNotificationAccess() =>
+      _invokeBool('hasNotificationAccess');
+
+  static Future<bool> hasCallLogPermission() =>
+      _invokeBool('hasCallLogPermission');
+
+  static Future<bool> hasContactsPermission() =>
+      _invokeBool('hasContactsPermission');
+
+  /// Permiso de notificaciones (Android 13+), para los avisos de llamadas.
+  static Future<bool> requestNotificationPermission() =>
+      _invokeBool('requestNotificationPermission');
 
   /// Abre la pantalla de Android para activar a GekoCall como
   /// "Identificador de llamadas y spam" (Call screening).
-  static Future<bool> openCallScreeningSettings() async {
-    try {
-      return await _channel.invokeMethod('openCallScreeningSettings') ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> openCallScreeningSettings() =>
+      _invokeBool('openCallScreeningSettings');
 
   /// Abre el acceso a notificaciones (necesario para el modo incógnito real).
-  static Future<bool> openNotificationSettings() async {
-    try {
-      return await _channel.invokeMethod('openNotificationSettings') ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> openNotificationSettings() =>
+      _invokeBool('openNotificationSettings');
+
+  /* ---------- modo incógnito ---------- */
 
   /// Notificaciones de mensajería capturadas sin abrir las apps.
   static Future<List<Map<String, dynamic>>> capturedNotifications() async {
@@ -75,20 +92,21 @@ class DeviceServices {
     }
   }
 
+  static Future<bool> clearCapturedNotifications() =>
+      _invokeBool('clearCapturedNotifications');
+
+  static Future<bool> removeCapturedNotification(String id) =>
+      _invokeBool('removeCapturedNotification', {'id': id});
+
+  /* ---------- historial y contactos reales ---------- */
+
   /// Permiso de historial de llamadas (READ_CALL_LOG).
-  static Future<bool> requestCallLogPermission() async {
-    try {
-      return await _channel.invokeMethod('requestCallLogPermission') ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> requestCallLogPermission() =>
+      _invokeBool('requestCallLogPermission');
 
   /// Historial REAL de llamadas del teléfono (CallLog nativo).
   static Future<List<Map<String, dynamic>>> loadCallHistory() async {
     try {
-      final granted = await requestCallLogPermission();
-      if (!granted) return [];
       final raw = await _channel.invokeMethod<List>('getCallHistory');
       return (raw ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
@@ -98,11 +116,50 @@ class DeviceServices {
     }
   }
 
-  /// Carga los contactos reales del teléfono (con permiso).
-  static Future<List<DeviceContact>> loadContacts({bool force = false}) async {
-    if (_cache != null && !force) return _cache!;
+  /// Solicita el permiso de contactos y recarga el directorio.
+  static Future<bool> requestContactsPermission() async {
     try {
-      final granted = await fc.FlutterContacts.requestPermission(readonly: true);
+      final granted =
+          await fc.FlutterContacts.requestPermission(readonly: true);
+      if (granted) {
+        await loadContacts(force: true, requestPermission: false);
+      }
+      return granted;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Carga los contactos reales del teléfono (con permiso).
+  static Future<List<DeviceContact>> loadContacts({
+    bool force = false,
+    bool requestPermission = true,
+  }) async {
+    if (_cache != null && !force) return _cache!;
+    if (_pending != null) {
+      if (!force) return _pending!;
+      try {
+        await _pending;
+      } catch (_) {}
+      if (_cache != null && !force) return _cache!;
+    }
+    final future = _readContacts(requestPermission: requestPermission);
+    _pending = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_pending, future)) _pending = null;
+    }
+  }
+
+  static Future<List<DeviceContact>> _readContacts({
+    required bool requestPermission,
+  }) async {
+    try {
+      var granted = await hasContactsPermission();
+      if (!granted && requestPermission) {
+        granted = await fc.FlutterContacts.requestPermission(readonly: true);
+      }
       if (!granted) {
         _cache = [];
         return _cache!;
@@ -112,18 +169,24 @@ class DeviceServices {
       _cache = list
           .map((c) => DeviceContact(
                 id: c.id,
-                name: c.displayName.trim().isEmpty ? 'Sin nombre' : c.displayName.trim(),
+                name: c.displayName.trim().isEmpty
+                    ? 'Sin nombre'
+                    : c.displayName.trim(),
                 phones: c.phones.map((p) => p.number).toList(),
                 emails: c.emails.map((e) => e.address).toList(),
               ))
           .where((c) => c.phones.isNotEmpty)
-          .toList();
+          .toList()
+        ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return _cache!;
     } catch (_) {
       _cache = [];
       return _cache!;
     }
   }
+
+  /* ---------- acciones reales del sistema ---------- */
 
   static Future<bool> _launch(Uri uri) async {
     try {
@@ -164,10 +227,10 @@ class DeviceServices {
       'facebook': 'https://www.facebook.com/search/top?q=$q',
       'x': 'https://x.com/search?q=$q',
       'instagram': 'https://www.instagram.com/explore/search/keyword/?q=$q',
-      'telegram': 'https://www.google.com/search?q=site:t.me+${Uri.encodeComponent(query)}',
+      'telegram': 'https://www.google.com/search?q=site:t.me+$q',
       'tiktok': 'https://www.tiktok.com/search?q=$q',
       'linkedin': 'https://www.linkedin.com/search/results/all/?keywords=$q',
-      'whatsapp': 'https://www.google.com/search?q=site:wa.me+${Uri.encodeComponent(query)}',
+      'whatsapp': 'https://www.google.com/search?q=site:wa.me+$q',
     };
     final url = urls[net] ?? urls['google']!;
     return _launch(Uri.parse(url));
@@ -186,45 +249,43 @@ class DeviceServices {
   }
 
   /// Bloquea un número para llamadas entrantes (lo aplica GekoCallScreeningService).
-  static Future<bool> blockNumber(String number) async {
-    try {
-      return await _channel.invokeMethod('blockNumber', {'number': number}) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> blockNumber(String number) =>
+      _invokeBool('blockNumber', {'number': number.trim()});
 
   /// Desbloquea un número.
-  static Future<bool> unblockNumber(String number) async {
-    try {
-      return await _channel.invokeMethod('unblockNumber', {'number': number}) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> unblockNumber(String number) =>
+      _invokeBool('unblockNumber', {'number': number.trim()});
 
-  /* ---------- ajustes persistentes ---------- */
+  /* ---------- privacidad y ajustes persistentes ---------- */
+
+  /// Impide capturas de pantalla dentro de GekoCall (FLAG_SECURE).
+  static Future<bool> setSecureScreen(bool enabled) =>
+      _invokeBool('setSecureScreen', {'enabled': enabled});
 
   /// Introducción: se muestra solo la primera vez.
-  static Future<bool> shouldShowIntro() async => !(await getBoolSetting('intro_seen'));
+  static Future<bool> shouldShowIntro() async =>
+      !(await getBoolSetting('intro_seen'));
 
   /// Marca la introducción como vista.
   static Future<void> markIntroSeen() async {
     await setBoolSetting('intro_seen', true);
   }
 
-  static Future<bool> getBoolSetting(String key) async {
+  static Future<bool> getBoolSetting(String key,
+      {bool defaultValue = false}) async {
     try {
-      return await _channel.invokeMethod('getBoolSetting', {'key': key}) ?? false;
+      return await _channel.invokeMethod<bool>(
+              'getBoolSetting', {'key': key, 'defaultValue': defaultValue}) ??
+          defaultValue;
     } catch (_) {
-      return false;
+      return defaultValue;
     }
   }
 
   static Future<bool> setBoolSetting(String key, bool value) async {
     try {
       return await _channel
-              .invokeMethod('setBoolSetting', {'key': key, 'value': value}) ??
+              .invokeMethod<bool>('setBoolSetting', {'key': key, 'value': value}) ??
           false;
     } catch (_) {
       return false;
